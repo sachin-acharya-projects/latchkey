@@ -142,3 +142,12 @@ The management model should be AWS-IAM-inspired: principals, resources, actions,
 - Bitwarden/Vaultwarden is a first-class integration candidate. Its exact integration purpose remains to be clarified; do not assume it is an identity source or credential backend.
 - SMTP-backed email delivery and recovery are expected.
 - Service discovery through Docker labels is a required direction to investigate, alongside manual API/console registration. Caddy remains Docker Compose/config managed by the user.
+
+## Identity direction resolved (2026-12-03)
+
+- NetGuard is the authoritative source of truth for local identities and authorization.
+- Phase 1: NetGuard issues identities and authentication artifacts to applications (OAuth 2.0 Authorization Server, OIDC Provider, SAML IdP where required, Caddy forward-auth). Applications can be existing homelab services or independently developed applications such as Melora.
+- Phase 1 does not consume upstream social identities.
+- Phase 2: external social sign-in/upstream identity brokering for Google, GitHub, Microsoft and other providers, linked to existing local NetGuard identities. External providers do not become authoritative for local users or permissions.
+- Vaultwarden is an ordinary protected SSO integration target where supported, included in compatibility testing. No credential-store coupling is intended.
+- The previously documented protocol-direction ambiguity is resolved and superseded.
