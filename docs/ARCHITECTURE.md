@@ -132,3 +132,14 @@ The runtime must support protocol-specific modules over shared identity, session
 
 Optional protocol adapters should be independently configurable so an installation can disable unused capabilities and reduce attack surface/resource use. The required identity runtime and the optional administrator console remain separate concerns.
 
+
+## Confirmed deployment boundaries (2026-12-03)
+
+- One API + identity runtime container.
+- A separate optional administrator-console container serving a static frontend.
+- The console communicates with the versioned API and can be removed without affecting authentication or protocol endpoints.
+- The existing Caddy deployment remains independently managed through Docker Compose. NetGuard does not manage or rewrite Caddy configuration in the initial scope.
+- MinIO is available but is not a mandatory console hosting dependency; a small static web server container is the simpler default.
+- PostgreSQL is preferred when explicitly configured; SQLite is supported and selected automatically only when no database backend is configured.
+- A configured-but-unavailable PostgreSQL connection must fail startup/readiness rather than silently creating/using a new SQLite database.
+- Persistence/domain behavior must be database-neutral and tested against both supported engines.
