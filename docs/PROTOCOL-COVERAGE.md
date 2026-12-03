@@ -37,3 +37,16 @@ Statuses: Target = accepted product goal, not implemented; Research = feasibilit
 A capability becomes Supported only when its exact profile is documented, security-sensitive defaults are reviewed, positive and negative tests exist, interoperability has been tested against a real implementation, limitations are documented, and key/secret lifecycle is defined.
 
 Update this matrix whenever implementation or scope changes.
+## Phase 1 and Phase 2 priority
+
+The user has narrowed Phase 1 to the protocols actually needed by self-hosted services. Initial compatibility targets:
+- Caddy forward-auth (proxy integration; not itself an identity protocol).
+- OIDC for Portainer, Grafana, Gitea and generic OIDC applications.
+- Jellyfin's selected SSO integration (verify plugin capabilities and version).
+- SAML 2.0 for generic SAML service providers if an immediate target requires it.
+
+LDAP/LDAPS server, SCIM provisioning, RADIUS, Kerberos, CAS and WS-Federation are not Phase 1 requirements absent a concrete consumer. They remain candidates for later phases.
+
+Phase 2: external identity brokering/account linking for providers such as Google, GitHub and Microsoft. The external identity authenticates an existing local NetGuard identity; local NetGuard identity, group membership and authorization remain authoritative.
+
+**Open protocol-role issue:** the user described Phase 1 as "only consumes external identities" while also requiring protocols used by applications to consume SSO from NetGuard. These imply different issuer/consumer roles. Do not mark a direction as decided until clarified.
