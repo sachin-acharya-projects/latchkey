@@ -176,3 +176,19 @@ The user described Phase 1 as NetGuard "only consumes external identities", but 
 Do not resolve this contradiction by assumption. Confirm whether the Phase 1 intent is (a) NetGuard issues identities to applications, (b) NetGuard consumes upstream identities, or (c) both. Phase 2 external social/provider brokering is separately stated as a later capability.
 
 The initial service compatibility shortlist is: Caddy forward-auth, Portainer OIDC, Jellyfin SSO plugin, Grafana OIDC, Gitea OIDC, generic OIDC clients and generic SAML service providers. Verify the actual supported protocols and plugin versions before committing to a release profile.
+
+## Identity direction — resolved by user (2026-12-03)
+
+NetGuard owns local identities and is the authoritative source of truth. **Phase 1 NetGuard issues identities and authentication artifacts to relying applications.** Applications inside and outside the homelab can integrate NetGuard as their authentication provider; an independently developed application such as Melora should be able to use standard NetGuard endpoints without bespoke coupling.
+
+Phase 1 protocol roles therefore include:
+- OAuth 2.0 Authorization Server / OpenID Connect Provider (OIDC OP) for applications consuming NetGuard SSO.
+- SAML 2.0 Identity Provider (SAML IdP) where required by target applications.
+- Caddy forward-auth as a proxy authentication integration for generic web applications (not itself an identity protocol).
+- Any additional issuer-side protocol only where an actual Phase 1 self-hosted application requires it.
+
+NetGuard also has its own local login experience for administrators and users. Social sign-in through Google/GitHub/Microsoft is a future convenience for authenticating an existing local NetGuard identity; it is not the authority for local users or permissions.
+
+**Phase 2** adds upstream identity brokering/account linking and broader provider/consumer interoperability. An external identity must map to an existing or explicitly linked NetGuard identity; local groups and authorization remain authoritative.
+
+The earlier question about whether Phase 1 consumes upstream identities is resolved: it does not. The previous statement that Phase 1 was "only consuming external identities" was a misunderstanding by the user and is superseded by this decision.
