@@ -121,3 +121,17 @@ The long-term product target includes broad OAuth/OIDC, SAML, directory, provisi
 
 The management model should be AWS-IAM-inspired: principals, resources, actions, policies, roles, grants/attachments and explainable decisions. Finalize evaluation semantics before coding: explicit deny, condition support, role assumption, resource inheritance and emergency access.
 
+
+## User-confirmed scope adjustments (2026-12-03)
+
+- Initial audience: personal homelab with owner, friends, family and guests; product should remain reusable by other installers if distributed publicly.
+- NetGuard is authoritative for local identities and authorization.
+- Phase 1 focuses on the SSO protocols needed by the user's actual self-hosted apps, not every directory/network protocol.
+- Phase 2 adds upstream external identity brokering/account linking (Google/GitHub/Microsoft examples) and migration assistance for Authentik/Keycloak.
+- Administrator MFA is mandatory; passkeys are first-class; SMTP-backed email delivery/recovery is planned.
+- Runtime/API and optional admin console are separate containers.
+- PostgreSQL preferred; SQLite supported and auto-selected only when no DB is configured.
+- Caddy remains Docker Compose/config managed; NetGuard supplies the integration contract but does not manage Caddy.
+- No Authentik/Keycloak migration is needed for the author's initial deployment.
+- Phase 1 protocol issuer/consumer direction remains unresolved pending user clarification.
+
