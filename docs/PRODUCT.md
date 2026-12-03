@@ -144,3 +144,16 @@ NetGuard is a broad IAM and federation platform, not merely an OIDC issuer. Long
 ### Migration
 - No Authentik or Keycloak migration is required for the author's initial deployment.
 - Authentik/Keycloak migration tooling is a Phase 2 capability for other installers/users who want to migrate.
+
+## Identity direction — confirmed (2026-12-03)
+
+NetGuard is the authoritative identity and authorization source. It owns local user records, credentials/authenticators, groups, memberships and authorization state.
+
+**Phase 1 is an identity issuer, not an upstream identity consumer.** NetGuard authenticates users locally and issues identity/protocol artifacts for applications to consume. This includes applications already in the user's homelab and independently developed applications (for example, the user's Melora project) that want to integrate NetGuard as their authentication/authorization provider.
+
+The product should expose standard, interoperable integration points so arbitrary applications can use NetGuard rather than requiring a bespoke integration for every service. Phase 1 prioritizes the protocols required by the user's actual self-hosted applications.
+
+External social sign-in (Google, GitHub, Microsoft, etc.) is a separate future convenience for signing into an existing NetGuard account. It does not make the external provider authoritative for the local identity. Upstream identity brokering/account linking is Phase 2.
+
+### Vaultwarden
+Vaultwarden is an ordinary protected application in the service catalog and should be included in the first-class integration/compatibility test matrix. NetGuard provides SSO to hosted services where the service and its supported integration permit it. No special credential-store coupling or Vaultwarden-backed identity/secret storage is intended.
