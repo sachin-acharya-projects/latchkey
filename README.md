@@ -51,3 +51,9 @@ Architecture and discovery. No production implementation or security guarantees 
 
 NetGuard's long-term goal is broad OAuth 2.0, OpenID Connect, SAML 2.0, directory, provisioning and network-authentication interoperability, with legacy federation evaluated as needed. It is designed as an IAM platform with AWS-inspired resource/principal/policy management, not merely an OIDC server. See docs/PROTOCOLS.md and docs/PROTOCOL-COVERAGE.md.
 
+
+## Initial deployment decisions (2026-12-03)
+
+The initial target is a personal homelab used by the owner, friends, family and guests, while keeping NetGuard reusable for other installers. NetGuard owns local identities and authorization. Phase 1 targets only the SSO integrations required by the user's self-hosted services; broader external identity brokering and Authentik/Keycloak migration are Phase 2 capabilities.
+
+The API + identity runtime and optional administrator console are separate containers. Caddy remains managed through the user's Docker Compose configuration. PostgreSQL is preferred; SQLite is supported and selected automatically only when no database is configured. See the product, architecture, protocol and integration documentation for details.
