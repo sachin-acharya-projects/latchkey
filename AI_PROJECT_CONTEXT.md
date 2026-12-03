@@ -238,3 +238,28 @@ Assistant proposals only; not yet user-approved:
 - Explain why a question changes architecture.
 - Do not prematurely declare planning complete.
 - The protocol direction contradiction must be resolved before choosing a base provider/library or designing first protocol flows.
+
+## 13. User resolved identity direction and Vaultwarden intent (2026-12-03)
+
+### Identity direction — authoritative, supersedes earlier ambiguity
+- NetGuard owns local identities and is the authoritative source of truth for local users, credentials/authenticators, groups, memberships and authorization.
+- Phase 1 is issuer-first: NetGuard authenticates users locally and issues identities/protocol artifacts to relying applications.
+- Applications inside or outside the user's homelab can integrate NetGuard as their authentication provider. Custom apps (explicit example: Melora) should use standard interoperable OAuth/OIDC endpoints rather than bespoke coupling.
+- Phase 1 includes OAuth 2.0 Authorization Server / OIDC Provider (OP), SAML 2.0 IdP where required by actual target apps, and Caddy forward-auth for generic web services.
+- NetGuard also has its own local login experience for administrators and users.
+- External social sign-in (Google/GitHub/Microsoft) is a later convenience for authenticating an existing NetGuard identity; it does not replace NetGuard's authority.
+- Phase 2 adds upstream identity brokering/account linking and broader protocol interoperability.
+- User explicitly corrected the earlier "Phase 1 consumes external identities" statement as a misunderstanding. That earlier statement is superseded; do not ask the issuer-vs-consumer question again.
+
+### Vaultwarden
+- User did not intend Vaultwarden to be coupled to NetGuard's credential storage.
+- Vaultwarden should be treated as a normal protected service/SSO integration target, included in first-class compatibility consideration because it is already in the user's services.
+- NetGuard's objective is SSO to hosted services, including Vaultwarden where its actual deployment/plugin/product capabilities support it.
+- Do not promise Vaultwarden SSO without verifying its supported mechanism, licensing and configuration. Do not treat Vaultwarden as an identity source or credential backend.
+
+### Main documentation updated
+- PRODUCT.md: issuer-first direction and Vaultwarden treatment.
+- PROTOCOLS.md: Phase 1 issuer role and Phase 2 broker role; previous ambiguity superseded.
+- PROTOCOL-COVERAGE.md: Phase 1 OIDC/OAuth AS, SAML IdP, Caddy, Jellyfin and Vaultwarden target.
+- INTEGRATION.md: issuer-first custom-app integration and Vaultwarden as protected service.
+- ROADMAP.md: identity direction resolution.
