@@ -46,3 +46,8 @@ These are proposed directions, not irreversible technology commitments.
 ## Status
 
 Architecture and discovery. No production implementation or security guarantees are implied yet.
+
+## Broader interoperability
+
+NetGuard's long-term goal is broad OAuth 2.0, OpenID Connect, SAML 2.0, directory, provisioning and network-authentication interoperability, with legacy federation evaluated as needed. It is designed as an IAM platform with AWS-inspired resource/principal/policy management, not merely an OIDC server. See docs/PROTOCOLS.md and docs/PROTOCOL-COVERAGE.md.
+
