@@ -114,3 +114,10 @@ SAML, LDAP/LDAPS, SCIM, ABAC, explicit deny, temporary grants, approvals, nested
 ## Early non-goals
 
 Microservices, multi-region deployment, arbitrary policy scripting, complex enterprise tenancy, full admin dashboard before API contracts stabilize, and Docker socket access.
+
+## Expanded protocol and IAM planning gates
+
+The long-term product target includes broad OAuth/OIDC, SAML, directory, provisioning, network-authentication and legacy federation interoperability. Before implementation, complete docs/PROTOCOL-COVERAGE.md with explicit provider/client/broker/server roles, supported profiles, priorities, security reviews and test evidence.
+
+The management model should be AWS-IAM-inspired: principals, resources, actions, policies, roles, grants/attachments and explainable decisions. Finalize evaluation semantics before coding: explicit deny, condition support, role assumption, resource inheritance and emergency access.
+
