@@ -50,3 +50,11 @@ Costs: NetGuard must implement identity lifecycle, authentication UX, sessions, 
 ## Reconsider when
 
 A protocol library cannot safely support required behavior; a maintained provider can be wrapped without inheriting unwanted UX/domain complexity; multi-instance requirements emerge; or measured resource use contradicts the proposed runtime.
+
+## Addendum: broadened protocol and management scope (2026-12-03)
+
+The product requirement is broad OAuth/SSO/federation interoperability, not OIDC-only support. The protocol plan now includes OAuth 2.0 extensions, OIDC, SAML 2.0, LDAP/LDAPS, SCIM, RADIUS and evaluated Kerberos/CAS/WS-Federation compatibility. Exact provider/client/broker roles and support profiles are tracked in `docs/PROTOCOL-COVERAGE.md`. "Every protocol" remains an ambition bounded by standards, security and practical interoperability; it is not a claim of literal support for every proprietary or unsafe mechanism.
+
+The management experience should borrow AWS IAM's useful resource/principal/policy organization while remaining much simpler. See `docs/ADMINISTRATION-MODEL.md`. Explicit deny, policy precedence, conditions, role assumption and inheritance remain undecided.
+
+These are product-scope updates from the user; language, protocol libraries, fork strategy, database and initial implementation sequence remain proposals pending investigation and user confirmation.
