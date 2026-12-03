@@ -125,3 +125,10 @@ Go is the preferred runtime candidate for a small infrastructure service. ORY Fo
 8. Caddy is an adapter, not a hard dependency.
 9. Untrusted request headers are never proof of identity.
 10. No custom cryptographic primitives or unreviewed OAuth extensions.
+
+## Protocol modularity
+
+The runtime must support protocol-specific modules over shared identity, session, federation and authorization services. OAuth/OIDC, SAML, LDAP, SCIM, RADIUS and Kerberos have different protocol and operational boundaries; do not force them into one generic handler or the OAuth module.
+
+Optional protocol adapters should be independently configurable so an installation can disable unused capabilities and reduce attack surface/resource use. The required identity runtime and the optional administrator console remain separate concerns.
+
