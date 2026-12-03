@@ -145,3 +145,96 @@ Assistant proposals only; not yet user-approved:
 - Before repository writes, verify current branch and existing file SHA. After writes, verify files/tree.
 - No implementation until core scope, protocol roles, threat model, authorization semantics and technical foundation are agreed.
 - Be explicit about assumptions; ask the user to decide unresolved high-impact questions rather than silently assuming.
+
+## 10. User answers captured 2026-12-03
+
+### Audience and product distribution
+- Initial deployment is the user's personal homelab.
+- People using it: owner, friends, family and guests. It protects resources from unauthorized guests/visitors who may reach a domain.
+- Product may later be open-source (most likely) or closed-source; design for whoever installs it, not only the author's household.
+- No current multi-tenancy requirement was stated.
+
+### Identity authority
+- NetGuard holds identities and is the authoritative source of truth for local users and authorization.
+- Google/GitHub/Microsoft login may be added as a convenient way to authenticate/confirm an existing NetGuard identity, not replace the authoritative local identity.
+- External identity brokering is Phase 2, complementing the user's separate OAuth/SSO backend.
+
+### Protocol direction — IMPORTANT unresolved contradiction
+- User says Phase 1 is "only consumes external identities", then clarifies Phase 1 should support protocols used by self-hosted apps to take in SSO. Those are opposite directions:
+  - NetGuard consumes upstream identity: acts as OIDC RP / SAML SP / broker.
+  - Applications consume SSO from NetGuard: NetGuard acts as OIDC OP / OAuth authorization server / SAML IdP.
+- Do not silently assume. Ask which role they intend for Phase 1, or whether they want both. Their local identity authority statement is compatible with NetGuard issuing identities to apps, but they explicitly said phase 1 "only consumes external identities" and phase 2 "will also issue identities". This needs direct confirmation.
+- Phase 1 scope is narrowed to protocols actually required by the user's self-hosted applications, rather than implementing every identity protocol.
+- Phase 2: external identity brokering (Google/GitHub/Microsoft) and broader protocol capabilities.
+- Initial integration shortlist: Caddy forward-auth, Portainer OIDC, Jellyfin SSO plugin, Grafana OIDC, Gitea OIDC, generic OIDC, generic SAML if required. Verify exact app/plugin versions and actual protocol role before claiming compatibility.
+- LDAP/LDAPS, SCIM, RADIUS, Kerberos, CAS and WS-Federation are not phase 1 requirements without an immediate consumer.
+- Long-term goal remains broad protocol compatibility, with honest profile matrix.
+
+### Authorization
+- User explicitly accepts full-on capability target: RBAC, resource/action permissions, ABAC/context conditions, time-limited grants, MFA-aware decisions, explicit deny, role assumption, resource inheritance, emergency/break-glass access.
+- Need design constrained typed policy model; avoid arbitrary unsafe policy scripting.
+- Common UI must remain intent-based, templates and presets.
+
+### Service discovery / Caddy
+- Docker-label-based service discovery/registration is a required direction to design.
+- Manual resource registration via API or admin console is also required.
+- Caddy remains managed via Docker Compose/config by user; NetGuard must not manage/rewrite Caddy config in initial scope.
+- Discovery must not grant permissions. Discovered service is a resource candidate, default-deny until explicit access grants.
+- Docker socket access is not assumed; investigate scoped read-only socket proxy or external discovery agent. Define reconciliation, ownership, deletion and conflict behavior.
+
+### Integrations and authentication
+- User accepted initial integration shortlist: Caddy, Portainer, Jellyfin, Grafana, Gitea, generic OIDC/SAML.
+- Passwords, passkeys/WebAuthn, TOTP, recovery codes, session/device management accepted.
+- Passkeys first-class/preferred.
+- Administrator accounts must require MFA.
+- SMTP will be configured for email delivery/recovery.
+- Bitwarden/Vaultwarden should receive first-class support/consideration because user's password manager is already among homelab services. Exact purpose is not specified; ask whether this means OIDC SSO, passkey integration, autofill compatibility, admin secret integration, etc. Do not assume it is an identity provider or credential backend.
+
+### Admin console packaging
+- API + identity runtime: one container.
+- Admin console: separate container, static frontend.
+- Console can be removed cleanly once user's separate Homelab Control Panel consumes the API.
+- MinIO exists but is not necessarily required; prefer simple static web server container behind Caddy unless object storage offers a concrete benefit.
+
+### Technology and database
+- User chooses between Go and Rust, but has not decided which. Compare existing IAM/provider libraries and ecosystem; don't assume Go.
+- PostgreSQL preferred.
+- SQLite must be supported.
+- If no database is configured, automatically use SQLite.
+- If PostgreSQL is explicitly configured but unavailable, fail startup/readiness. Never silently fall back to SQLite.
+- Application/domain behavior must be DB-independent, with both backends tested.
+- Consider SQL portability carefully: migrations, locking, JSON, indexes, transactions, concurrency.
+- User did not explicitly decide if SQLite is for production single-node or dev-only; ask if it matters to operational design.
+
+### Migration
+- No Authentik or Keycloak migration required for the user's own initial deployment.
+- Authentik/Keycloak migration tooling is Phase 2 for other installers/users.
+- No migration of existing user sessions is assumed.
+
+### Decisions recorded in main docs
+- PRODUCT.md: audience, identity authority, protocol phases, authentication, Bitwarden/Vaultwarden consideration, console packaging, database behavior, migration.
+- PROTOCOLS.md and PROTOCOL-COVERAGE.md: Phase 1 actual app integration focus, Phase 2 broker, role contradiction explicitly open.
+- ARCHITECTURE.md: runtime and console container separation, DB behavior, Caddy config ownership.
+- INTEGRATION.md: Caddy label discovery + manual registration, integration shortlist, Bitwarden open requirement.
+- SECURITY.md: mandatory admin MFA, passkeys, SMTP, safe discovery and DB fail-closed.
+- ADMINISTRATION-MODEL.md: full authorization capability requirement.
+- ROADMAP.md and README.md: updated user scope.
+
+## 11. Remaining questions after user answers
+
+1. **Critical Phase 1 protocol role:** Does NetGuard issue SSO identities/tokens to Portainer/Jellyfin/Grafana/Gitea/etc (OIDC OP/SAML IdP), consume an upstream IdP for its own login (OIDC RP/SAML SP), or both? The user's phrases conflict. This is the single highest-impact question.
+2. **Bitwarden/Vaultwarden first-class support:** What exact capability is intended? OIDC SSO login to Vaultwarden, passkey/WebAuthn compatibility, integration with browser extension, secret retrieval, or something else? Vaultwarden's supported auth model must be verified before design.
+3. **SQLite expectations:** Full supported production backend or lightweight/dev fallback only? User says "support SQLite" and auto-select when no DB config; exact production guarantee unclear.
+4. **Language:** Go or Rust. Need comparative assessment based on provider libraries, SAML ecosystem, WebAuthn, OIDC, database portability, memory footprint and maintenance.
+5. **MFA assurance policy:** Admin MFA required (decided); whether every admin action requires step-up MFA and how remembered devices work remains open.
+6. **Service discovery implementation boundary:** Docker labels are required direction, but should discovery be in-process read-only Docker API, separate agent, or external watcher? Do not mount full Docker socket casually.
+7. **Multi-tenancy:** no current need; can explicitly defer.
+8. **Resource/CPU budget:** not quantified yet; benchmark on the user's Debian laptop server once implementation candidate exists.
+9. **Authorization semantics:** broad capability requirement accepted, but exact v1 semantics and policy precedence still need ADR/design.
+
+## 12. Assistant response principles for this project
+- Don't repeat answered questions.
+- Ask one or two high-impact questions at a time rather than overwhelming user with all remaining details.
+- Explain why a question changes architecture.
+- Do not prematurely declare planning complete.
+- The protocol direction contradiction must be resolved before choosing a base provider/library or designing first protocol flows.
