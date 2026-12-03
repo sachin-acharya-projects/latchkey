@@ -64,3 +64,18 @@ This is a conceptual information architecture, not a finalized UI specification.
 - How emergency/break-glass access works and is audited.
 
 Initial baseline: default deny, deterministic evaluation, no arbitrary policy scripting, explainable decisions.
+## Full authorization capability requirement (confirmed 2026-12-03)
+
+The user wants a full-featured authorization model, not RBAC-only. The design must account for:
+- RBAC and reusable role/policy assignments.
+- Resource- and action-level permissions.
+- ABAC and contextual conditions.
+- Time-bounded grants.
+- MFA/authentication-assurance-aware decisions.
+- Explicit deny and deterministic policy combination.
+- Role assumption/delegation where justified.
+- Resource hierarchy and controlled inheritance.
+- Emergency/break-glass access with strong auditing.
+- Explainable decisions and simulation.
+
+This is a capability target, not permission to implement an unsafe generic policy scripting engine. Define a constrained, typed policy model with trusted attributes, deterministic evaluation, tests and explainability. The common UX should remain intent-driven and template-based even when the underlying engine is expressive.
