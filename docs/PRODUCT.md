@@ -106,3 +106,41 @@ Do not copy AWS evaluation semantics blindly. Explicit deny, role assumption, po
 
 NetGuard is a broad IAM and federation platform, not merely an OIDC issuer. Long-term interoperability targets include OAuth 2.0/OIDC, SAML 2.0, LDAP/LDAPS, SCIM 2.0, RADIUS and evaluated Kerberos/CAS/WS-Federation compatibility. It should also be able to consume upstream identity providers where feasible. Exact roles and profiles are tracked in docs/PROTOCOL-COVERAGE.md.
 
+
+## Decisions clarified by the user (2026-12-03)
+
+### Audience and identity authority
+- Initial deployment target is the user's personal homelab, serving the owner, friends, family and guests. NetGuard protects resources from unauthorized visitors who happen to reach a domain or endpoint.
+- NetGuard should be useful to other people who install it if the project is later open-sourced or closed-sourced. Product design should not hard-code the author's household as the only possible installation, but multi-tenancy is not a current requirement.
+- NetGuard is the authoritative source of truth for local identities and authorization. Local accounts, groups and memberships are owned by NetGuard.
+- External Google/GitHub/Microsoft login is not intended to replace the NetGuard identity. It is a way to authenticate/verify the existing local identity. External identity brokering/account linking is a Phase 2 capability.
+
+### Protocol scope by phase
+- Phase 1 protocol scope is limited to the SSO/authentication protocols actually consumed by the user's self-hosted applications. Do not implement LDAP servers, RADIUS, Kerberos, SCIM provisioning or every protocol family merely to satisfy a broad checklist unless an immediate integration requires it.
+- Phase 2 expands identity brokering and broader provider/consumer interoperability.
+- The exact direction of Phase 1 protocol roles requires one clarification: the user described NetGuard as "only consumes external identities" in Phase 1, while also describing protocols used by self-hosted apps to accept SSO. These imply different protocol roles. See the open questions in docs/PROTOCOLS.md.
+
+### Authentication
+- Passwords, passkeys/WebAuthn, TOTP, recovery codes, external identity authentication and session/device management are accepted baseline capabilities.
+- Passkeys should be a first-class, preferred authentication method.
+- Administrator accounts must require MFA.
+- SMTP will be configured for email delivery and account-recovery workflows.
+
+### Password-manager integration
+- Bitwarden/Vaultwarden should receive first-class consideration as a homelab integration. The exact meaning and capabilities remain to be clarified before defining an integration contract; do not assume it is an identity source or that its vault can be used as an authentication backend.
+
+### Admin console packaging
+- API + identity runtime are one container.
+- The administrator console is a separate container/deployable static frontend. It can be removed cleanly when the user's separate Homelab Control Panel becomes the primary administration client.
+- MinIO is available in the homelab but is not a required dependency for serving the console. Prefer a small static web server container behind the existing Caddy deployment unless object-storage hosting provides a concrete operational benefit.
+
+### Database and portability
+- PostgreSQL is the preferred configured database for the user's homelab.
+- SQLite must also be supported.
+- If no database is configured, NetGuard should automatically use SQLite.
+- Do not silently fall back to SQLite when an explicitly configured PostgreSQL database is unreachable; that would create split-brain/data-loss surprises. Automatic SQLite selection applies only when no database backend is configured.
+- Domain/application logic must not depend on a specific database. Keep PostgreSQL and SQLite behavior equivalent through migrations, integration tests and a persistence abstraction.
+
+### Migration
+- No Authentik or Keycloak migration is required for the author's initial deployment.
+- Authentik/Keycloak migration tooling is a Phase 2 capability for other installers/users who want to migrate.
