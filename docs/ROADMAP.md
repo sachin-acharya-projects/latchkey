@@ -135,3 +135,10 @@ The management model should be AWS-IAM-inspired: principals, resources, actions,
 - No Authentik/Keycloak migration is needed for the author's initial deployment.
 - Phase 1 protocol issuer/consumer direction remains unresolved pending user clarification.
 
+
+## Additional user-confirmed requirements (2026-12-03)
+
+- Full authorization capability is a product target: RBAC, resource/action permissions, ABAC/context conditions, time-bounded grants, MFA-aware decisions, explicit deny, role assumption/delegation, resource inheritance and break-glass access. Define constrained deterministic semantics and a safe typed policy model before implementation.
+- Bitwarden/Vaultwarden is a first-class integration candidate. Its exact integration purpose remains to be clarified; do not assume it is an identity source or credential backend.
+- SMTP-backed email delivery and recovery are expected.
+- Service discovery through Docker labels is a required direction to investigate, alongside manual API/console registration. Caddy remains Docker Compose/config managed by the user.
