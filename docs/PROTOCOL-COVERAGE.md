@@ -50,3 +50,22 @@ LDAP/LDAPS server, SCIM provisioning, RADIUS, Kerberos, CAS and WS-Federation ar
 Phase 2: external identity brokering/account linking for providers such as Google, GitHub and Microsoft. The external identity authenticates an existing local NetGuard identity; local NetGuard identity, group membership and authorization remain authoritative.
 
 **Open protocol-role issue:** the user described Phase 1 as "only consumes external identities" while also requiring protocols used by applications to consume SSO from NetGuard. These imply different issuer/consumer roles. Do not mark a direction as decided until clarified.
+
+## Confirmed identity direction and phases (2026-12-03)
+
+### Phase 1: NetGuard is the issuer
+- OAuth 2.0 Authorization Server and OIDC Provider (OP), for Portainer, Grafana, Gitea, generic OIDC clients and custom applications such as Melora.
+- SAML 2.0 Identity Provider (IdP), where required by target self-hosted applications.
+- Caddy forward-auth integration for generic web applications.
+- Jellyfin SSO compatibility, based on the actual selected plugin and its supported issuer/proxy flows.
+- Vaultwarden compatibility as a protected service/SSO target where its supported configuration allows it.
+
+NetGuard does not consume upstream social identities in Phase 1. Its local user database and authorization model remain authoritative.
+
+### Phase 2: upstream identity brokering
+- Google, GitHub, Microsoft and other external OIDC/SAML providers as sign-in methods for existing NetGuard identities.
+- Broader federation/provider-consumer roles and additional protocols based on user demand.
+
+LDAP/LDAPS server, SCIM provisioning, RADIUS, Kerberos, CAS and WS-Federation are not Phase 1 requirements absent a concrete consumer. Their future inclusion must be justified by real integration use cases.
+
+The capability matrix must distinguish protocol role (issuer/provider vs client/consumer vs broker), exact profile, implementation status, test evidence and known limitations.
