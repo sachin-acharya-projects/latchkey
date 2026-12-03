@@ -1,0 +1,81 @@
+# Service Integration
+
+## Philosophy
+
+NetGuard is the central identity and authorization authority. Support multiple enforcement patterns:
+1. Native OIDC when a service supports it.
+2. Forward authentication at Caddy for browser applications without native SSO.
+3. OAuth2 access tokens and introspection for APIs.
+4. Dedicated adapters only when a service needs special behavior.
+
+Caddy is an integration point, not a required part of NetGuard.
+
+## Caddy forward-auth contract
+
+Proposed endpoint: GET /api/v1/integrations/forward-auth
+
+It receives original request context from Caddy: host, method, URI, client address from a trusted proxy chain, relevant TLS/proxy metadata, and the browser session cookie. Exact headers and trust rules must be documented before implementation.
+
+### Response semantics
+
+- 2xx: authenticated and authorized; Caddy continues to the upstream.
+- 302: unauthenticated browser request; redirect to NetGuard login with a safe validated return target.
+- 403: authenticated but not authorized.
+- 401: missing/invalid non-browser credentials where redirect is inappropriate.
+- 5xx: internal error; protected request must not reach the upstream.
+
+Never turn an internal error into an allow.
+
+### Trusted identity headers
+
+On success NetGuard may return a minimal configured set such as Remote-User, Remote-Email and Remote-Name. Remote-Groups is optional and only included deliberately.
+
+Caddy copies only explicitly configured response headers. The upstream must not be directly reachable from an untrusted network if it relies on these headers.
+
+Client-supplied identity headers are untrusted. Configure proxy behavior to remove/overwrite spoofable identity headers and verify the exact behavior of the deployed Caddy version and upstream application. Identity headers are not a substitute for service-native authorization.
+
+Do not send the full policy graph or sensitive user attributes in headers.
+
+## Caddy integration target shape
+
+    (netguard-auth) {
+        forward_auth netguard:8080 {
+            uri /api/v1/integrations/forward-auth
+            copy_headers Remote-User Remote-Email Remote-Name
+        }
+    }
+
+A protected service can import the shared snippet:
+
+    labels:
+      caddy: jellyfin.example.test
+      caddy.reverse_proxy: "{{upstreams 8096}}"
+      caddy.import: netguard-auth
+
+Validate exact label/snippet syntax against the deployed caddy-docker-proxy version before publishing a production recipe.
+
+The NetGuard endpoint must be reachable only on the trusted internal proxy network, not exposed as an unprotected public service.
+
+## Authorization mapping
+
+Forward auth is a coarse request gate. Initially each protected hostname maps explicitly to a NetGuard resource and requires action access.
+
+Example: jellyfin.example.test maps to service:media/jellyfin.
+
+Do not infer authorization from arbitrary Host headers, suffix matches or user-controlled input. Path-specific rules are later work and require careful canonicalization.
+
+## OIDC integration
+
+For each client provide issuer/discovery URL, client ID, secret (if confidential), authentication method, exact redirect URI, scopes, claim mapping, logout URL and group/role claim behavior if supported.
+
+Never reveal a client secret again after creation. Support rotation/replacement.
+
+## API integration
+
+Services may use JWT verification through discovery/JWKS, introspection for opaque tokens, narrowly scoped client-credentials tokens, or the live authorization decision API.
+
+A valid token is not proof of permission to perform every action. Resource servers enforce the scopes/permissions relevant to their operations.
+
+## Future adapters
+
+LDAP/LDAPS, SAML 2.0, SCIM, Tailscale context, Docker discovery and service-specific adapters are possible later. Do not build an adapter without a concrete integration need.
