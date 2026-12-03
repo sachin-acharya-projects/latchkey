@@ -79,3 +79,29 @@ A valid token is not proof of permission to perform every action. Resource serve
 ## Future adapters
 
 LDAP/LDAPS, SAML 2.0, SCIM, Tailscale context, Docker discovery and service-specific adapters are possible later. Do not build an adapter without a concrete integration need.
+## Confirmed initial integration direction (2026-12-03)
+
+### Caddy
+- Caddy remains independently managed by the user's Docker Compose and caddy-docker-proxy configuration.
+- NetGuard does not manage or rewrite Caddy configuration in the initial scope.
+- Plan for an opt-in Docker-label discovery/registration mechanism so services can declare a NetGuard resource identity and relevant integration metadata. Manual resource registration through API or admin console remains supported.
+- Discovery must be explicit and safe: labels should not silently grant access, create wildcard permissions or expose a service. Define ownership, reconciliation, deletion and conflict behavior before implementing the watcher.
+- Preserve reproducibility: Caddy labels/config remain the source of truth for proxy routing; NetGuard stores identity and authorization configuration. Do not couple NetGuard's runtime to Docker socket access by default. Evaluate a narrowly scoped read-only Docker API/socket proxy or an external discovery agent if label discovery is implemented.
+
+### Initial compatibility targets
+- Caddy forward-auth for generic web services.
+- Portainer OIDC.
+- Jellyfin SSO integration (verify exact plugin and supported flow).
+- Grafana OIDC.
+- Gitea OIDC.
+- Generic OIDC relying parties and generic SAML service providers, as required by actual deployments.
+
+Verify service/plugin versions and supported protocol profiles before marking each integration supported.
+
+### Future integrations
+- External identity brokering/account linking for Google, GitHub, Microsoft and other OIDC/SAML providers is Phase 2.
+- Authentik and Keycloak migration tooling is Phase 2; not needed for the author's initial migration.
+- LDAP/LDAPS, SCIM, RADIUS, Kerberos and legacy federation remain later capabilities unless an immediate consumer requires them.
+
+### Bitwarden / Vaultwarden
+The user wants first-class consideration for the existing Bitwarden/Vaultwarden service. The exact integration role is not yet defined. Do not assume Vaultwarden is an identity provider, credential store backend, passkey provider or secrets manager for NetGuard without clarification. Record the intended use case before designing a protocol or integration.
