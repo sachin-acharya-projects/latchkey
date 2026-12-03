@@ -263,3 +263,67 @@ Assistant proposals only; not yet user-approved:
 - PROTOCOL-COVERAGE.md: Phase 1 OIDC/OAuth AS, SAML IdP, Caddy, Jellyfin and Vaultwarden target.
 - INTEGRATION.md: issuer-first custom-app integration and Vaultwarden as protected service.
 - ROADMAP.md: identity direction resolution.
+
+## 14. Technical foundation evaluation (2026-12-03)
+
+### Provisional recommendation, NOT final technology decision
+- Prefer Go over Rust for the initial NetGuard implementation due to the current integrated IAM and OAuth/OIDC ecosystem. This is an ecosystem/maintenance recommendation, not performance or inherent security superiority.
+- Use a modular monolith for API + identity runtime; optional admin console remains a separate static frontend container.
+- Do not wholesale-fork Casdoor yet. Casdoor is the leading fork candidate; compare a focused Casdoor forkability spike against a greenfield Go vertical slice.
+- NetGuard must own its domain model: identity, credentials, groups, membership, resources, clients, policies, grants, audit. Protocol libraries are adapters, not source of truth.
+- Never implement OAuth/OIDC, crypto, WebAuthn or SAML primitives from scratch.
+
+### Candidate findings
+- Casdoor: Go, Apache-2.0, active, broad OAuth/OIDC, SAML, CAS, LDAP, RADIUS, SCIM, WebAuthn, TOTP/MFA, Casbin permissions, PostgreSQL/SQLite, REST API and React UI. Best fork candidate. Concerns: large integration/dependency surface, broad user model, startup subsystem composition, bundled frontend serving, Casbin configuration complexity, SAML/WebAuthn dependency review and actual SQLite parity. Inspected go.mod currently pins go-webauthn v0.10.2. Need code spike and SBOM.
+- Keycloak: Java, Apache-2.0, mature OIDC/SAML/federation and rich Authorization Services. Benchmark only; admin complexity, Java footprint and no SQLite production support make it a poor fork.
+- ZITADEL: Go, AGPL-3.0, modern OIDC/SAML/passkeys/API/audit. Reference only; AGPL and organization/project-oriented architecture, PostgreSQL/CockroachDB assumptions conflict with uncertainty of distribution and SQLite.
+- Kanidm: Rust, MPL-2.0, security-focused directory, OIDC, LDAP, RADIUS, WebAuthn/RBAC. Reference only; no SAML IdP in current feature matrix and data/deployment model mismatch.
+- Ory Kratos/Hydra/Keto: Go, Apache-2.0, useful clean separation of identity, OAuth/OIDC and authorization. Full stack is multiple services, Hydra delegates user login/consent and does not own identity; use as component architecture/library reference, not deploy all as separate NetGuard services.
+- Pocket ID: Go, BSD-2-Clause, good passkey-first homelab UX and OIDC reference, not full IAM.
+- NazoAuth: Rust, AGPL-3.0, pre-1.0 (v0.4.1 observed), reports OpenID certification and advanced OAuth/FAPI. Monitor only; licensing and PostgreSQL/Valkey dependencies, maturity concerns.
+
+### Go library shortlist — candidates only
+- ORY Fosite for OAuth 2.0/OIDC AS; framework, not a complete identity provider.
+- zitadel/oidc as alternative OIDC OP implementation; evaluate maintenance and conformance.
+- go-webauthn/webauthn for WebAuthn/passkeys.
+- SAML candidates: Casdoor's integration, russellhaering/gosaml2, crewjam/saml; do not assume complete secure IdP behavior. Must validate SAML IdP signing/assertions/metadata/logout against actual SPs and review XML signature protections.
+- JOSE/JWT: go-jose or equivalent maintained implementation.
+- Authorization: NetGuard-owned typed policy evaluator; evaluate Casbin/Cedar concepts. Avoid exposing arbitrary scripts.
+- Persistence: database/sql plus explicit migrations and parity tests for Postgres/SQLite.
+
+### Forkability spike
+Casdoor spike:
+- API/runtime builds without bundled console assets; separate static console deployment works.
+- Local users, groups, passkeys, MFA and admin MFA.
+- OIDC Code+PKCE and client credentials; SAML SP consumes assertion.
+- Caddy forward-auth real protected service.
+- Postgres and SQLite migrations/core tests.
+- Document model changes, startup subsystems, dependency tree, license/SBOM, security advisories, build image and resource use, fork delta and upstream maintenance burden.
+
+Greenfield Go spike:
+- Create local user/passkey; mandatory admin MFA.
+- OIDC Code+PKCE, discovery, JWKS, client credentials, refresh rotation, revocation and session invalidation.
+- One SAML SP integration using candidate IdP.
+- Caddy forward-auth.
+- Same persistence contract tested against PostgreSQL and SQLite.
+- Record protocol features requiring custom work.
+
+No parallel full production implementations. Time-box spikes and select using evidence.
+
+### Main docs updated
+- docs/TECHNICAL-FOUNDATION-EVALUATION.md
+- docs/adr/0002-technical-foundation-evaluation.md (proposed ADR, not final decision)
+
+### Remaining technical decisions
+- Casdoor fork vs greenfield Go.
+- Fosite vs zitadel/oidc.
+- SAML IdP library and exact target SP interoperability.
+- Authorization evaluator vs Casbin/Cedar.
+- Migration/query strategy for DB parity.
+- SQLite production guarantee and tests.
+- Docker-label discovery boundary (read-only socket proxy vs external agent).
+- Actual protocol profiles per service/plugin.
+- Single process inside the one API/runtime container is recommended but not yet explicitly confirmed.
+
+### Important collaboration note
+The user accepted the recommendation to proceed with the technical foundation evaluation. Do not ask the user to choose Go/Rust or fork/greenfield yet; first complete the technical evaluation and propose the next evidence-based decision.
