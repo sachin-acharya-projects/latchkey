@@ -159,3 +159,20 @@ Follow current OAuth Security Best Current Practice, including RFC 9700: exact r
 8. Advanced OAuth extensions, Kerberos, CAS and WS-Federation according to the compatibility matrix.
 
 This sequence is a proposed delivery order, not a reduction of the long-term interoperability requirement.
+## Phase scope clarified by the user (2026-12-03)
+
+The long-term goal is broad interoperability, but Phase 1 is intentionally narrower: implement only the SSO/authentication protocol profiles required by the user's self-hosted applications. The user's initial integration shortlist is Caddy forward-auth, Portainer OIDC, Jellyfin SSO, Grafana OIDC, Gitea OIDC, generic OIDC and generic SAML applications.
+
+Do not implement LDAP server, RADIUS, Kerberos, SCIM provisioning or legacy federation in Phase 1 without a concrete immediate consumer. Keep the architecture extensible so these can be added later.
+
+Phase 2 includes external identity brokering/account linking (e.g. Google, GitHub and Microsoft) as a complement to the user's separate OAuth/SSO backend. External login must authenticate/verify a local NetGuard identity; NetGuard remains authoritative for local user records, groups and authorization.
+
+### Protocol-role clarification still required
+
+The user described Phase 1 as NetGuard "only consumes external identities", but also said Phase 1 should implement protocols that self-hosted applications use to take in SSO. These are not the same role:
+- If NetGuard is an identity provider for applications, it **issues** assertions/tokens and applications consume them (e.g. OIDC provider, SAML IdP).
+- If NetGuard consumes an external identity provider, NetGuard acts as an OIDC relying party or SAML service provider/broker.
+
+Do not resolve this contradiction by assumption. Confirm whether the Phase 1 intent is (a) NetGuard issues identities to applications, (b) NetGuard consumes upstream identities, or (c) both. Phase 2 external social/provider brokering is separately stated as a later capability.
+
+The initial service compatibility shortlist is: Caddy forward-auth, Portainer OIDC, Jellyfin SSO plugin, Grafana OIDC, Gitea OIDC, generic OIDC clients and generic SAML service providers. Verify the actual supported protocols and plugin versions before committing to a release profile.
