@@ -90,3 +90,72 @@ Before release:
 ORY Fosite is a candidate, not a complete provider. It implements important OAuth2/OIDC protocol handlers but leaves identity authentication, session management, persistence and provider-specific interactions to the integrating application.
 
 NetGuard owns its user/session/consent model and reuses maintained protocol code for standards-critical mechanics. Do not write token signing, cryptographic primitives or authorization-code validation from scratch.
+
+## Expanded interoperability requirement
+
+NetGuard's long-term goal is broad interoperability across OAuth 2.0, OpenID Connect, SAML 2.0, directory, provisioning, network-authentication and legacy federation protocols. It is not enough to implement only an OIDC issuer and call the product a complete identity provider.
+
+For each protocol, distinguish whether NetGuard acts as:
+- Provider / authorization server / identity provider.
+- Client / relying party / service provider.
+- Upstream identity broker.
+- Directory or provisioning server.
+- Directory or authentication client.
+- Enforcement adapter.
+
+"Every protocol" is an ambitious compatibility goal, not a promise to implement every proprietary, obsolete or unsafe variation. Maintain a protocol matrix with exact supported profiles, versions, flows, bindings, algorithms, limitations, conformance evidence and status. Never claim full support based on a narrow happy-path implementation.
+
+### OAuth 2.0 capabilities to evaluate
+
+- Authorization Code + PKCE.
+- Client Credentials for machine-to-machine identities.
+- Refresh token rotation, reuse detection and revocation.
+- Token introspection and revocation endpoints.
+- Device Authorization Grant.
+- Token Exchange.
+- JWT and SAML bearer assertion grants where required.
+- Authorization Server Metadata and resource-server metadata.
+- Dynamic Client Registration with explicit controls.
+- Pushed Authorization Requests (PAR).
+- JWT-Secured Authorization Requests (JAR).
+- JWT-Secured Authorization Response Mode (JARM).
+- DPoP and mutual-TLS sender-constrained tokens.
+- Private Key JWT client authentication.
+- Rich Authorization Requests.
+- CIBA as a later compatibility target.
+
+Do not implement extensions solely to increase a feature count. Track specification, concrete use case, security review, interoperability and maintenance cost. Implicit and Resource Owner Password Credentials grants must not be enabled for new clients.
+
+### OpenID Connect
+
+Target Core, Discovery, JWKS, UserInfo, standard claims/scopes, logout, session management where supported, pairwise subjects, client authentication methods, claims release and upstream OIDC brokering. Run OIDC conformance and real relying-party tests.
+
+### SAML 2.0
+
+Target NetGuard as IdP and, where feasible, SP/broker. Prioritize SP-initiated SSO, metadata import/export, signed assertions/responses, common HTTP-Redirect and HTTP-POST bindings, certificate rollover, NameID/attribute mapping and logout compatibility. IdP-initiated SSO should be an explicit compatibility option with documented risks.
+
+### Other protocol families
+
+- LDAP/LDAPS: directory service and/or upstream directory connector. LDAP is not Kerberos.
+- SCIM 2.0: user/group provisioning API and possibly outbound provisioning.
+- RADIUS: authentication server and/or proxy for network equipment, VPN and Wi-Fi.
+- Kerberos: separately evaluate KDC and trust integration; this is a substantial subsystem.
+- CAS and WS-Federation: legacy compatibility adapters based on actual application demand.
+- Caddy forward-auth: reverse-proxy enforcement adapter.
+
+### Security baseline
+
+Follow current OAuth Security Best Current Practice, including RFC 9700: exact redirect URI matching, PKCE, strong state/nonce binding, no open redirects, no implicit/password grants for new clients, refresh-token rotation or sender-constraining, and DPoP/mTLS where justified. Reference: https://www.rfc-editor.org/rfc/rfc9700
+
+### Initial delivery order
+
+1. OIDC Authorization Code + PKCE, discovery, JWKS, UserInfo, refresh/revocation/logout.
+2. OAuth Client Credentials and introspection.
+3. Caddy forward-auth.
+4. Common SAML 2.0 IdP profile.
+5. Upstream OIDC/SAML brokering.
+6. SCIM 2.0.
+7. LDAP/LDAPS and RADIUS based on homelab use cases.
+8. Advanced OAuth extensions, Kerberos, CAS and WS-Federation according to the compatibility matrix.
+
+This sequence is a proposed delivery order, not a reduction of the long-term interoperability requirement.
