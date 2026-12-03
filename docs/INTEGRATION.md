@@ -105,3 +105,21 @@ Verify service/plugin versions and supported protocol profiles before marking ea
 
 ### Bitwarden / Vaultwarden
 The user wants first-class consideration for the existing Bitwarden/Vaultwarden service. The exact integration role is not yet defined. Do not assume Vaultwarden is an identity provider, credential store backend, passkey provider or secrets manager for NetGuard without clarification. Record the intended use case before designing a protocol or integration.
+
+## Identity direction and service integrations — confirmed (2026-12-03)
+
+NetGuard is the authoritative local identity provider. In Phase 1 it issues SSO identities/tokens/assertions to applications. It must provide standard endpoints and protocols so custom applications (including the user's Melora project) can integrate NetGuard as an authentication provider without bespoke NetGuard-specific coupling.
+
+Initial compatibility targets:
+- Caddy forward-auth for generic web applications.
+- Portainer OIDC.
+- Grafana OIDC.
+- Gitea OIDC.
+- Jellyfin SSO integration (verify the selected plugin's exact protocol and issuer requirements).
+- Vaultwarden SSO where supported by the selected Vaultwarden/Bitwarden deployment and licensing/configuration.
+- Generic OIDC clients and SAML service providers.
+- A documented custom-application integration path using standard OIDC/OAuth endpoints, discovery metadata, JWKS and documented claims/scopes.
+
+Vaultwarden is a protected application integration, not a credential backend or identity authority for NetGuard. No special coupling of NetGuard's credential storage to Vaultwarden is intended. Include it in compatibility tests, but do not invent unsupported SSO capabilities; verify actual product/plugin support before promising it.
+
+External social sign-in and upstream identity brokering (Google/GitHub/Microsoft) are Phase 2 and authenticate/link an existing local NetGuard identity. NetGuard remains authoritative for local users, groups and authorization.
