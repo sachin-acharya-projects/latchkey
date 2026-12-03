@@ -82,3 +82,12 @@ First-run setup is explicit and one-time. Generate a high-entropy bootstrap secr
 Test authorization semantics, privilege escalation, login/MFA/session/token lifecycle, spoofed headers, open redirects, CSRF, replay, refresh-token reuse, key rotation and fail-open behavior. Run dependency/container scanning and protocol conformance.
 
 Do not call NetGuard production-ready until threat model review, conformance tests, negative security tests, key recovery/rotation verification, fail-closed tests, hardened deployment defaults, and demonstrated upgrade/restore procedures are complete.
+## Additional confirmed security requirements (2026-12-03)
+
+- Administrator accounts must require MFA.
+- Passkeys/WebAuthn are first-class and should be a preferred authentication method.
+- TOTP and recovery codes are also in the accepted authentication baseline.
+- SMTP will be configured for email delivery and account-recovery workflows.
+- External Google/GitHub/Microsoft authentication is a Phase 2 capability and must authenticate/link an existing authoritative local NetGuard identity; it must not silently replace local identity or authorization ownership.
+- Docker-label service discovery must never imply authorization. A discovered service is only a resource candidate; access remains default-deny until an explicit grant/policy is configured.
+- A configured PostgreSQL backend being unavailable must fail closed. Do not silently switch to SQLite, which could create an empty or divergent identity store.
