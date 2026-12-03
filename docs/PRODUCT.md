@@ -85,3 +85,24 @@ Initial examples: full administrator, family member, guest, media viewer, monito
 6. An administrator can explain an access decision.
 7. User, group, client and policy administration works with the console absent.
 8. Core operation does not require Redis or multiple deployed services.
+
+## Product character: AWS-inspired IAM management
+
+NetGuard should borrow the useful organizational clarity of AWS IAM/Console without cloning AWS or inheriting its enterprise complexity.
+
+Core concepts:
+- Principals: users, groups, service identities and federated identities.
+- Resources: applications, services, APIs and protected resource hierarchies.
+- Actions: named capabilities on resources.
+- Policies: reusable, reviewable statements of access intent.
+- Roles: reusable permission bundles assigned to or assumed by principals under defined rules.
+- Grants/attachments: relationships attaching roles or policies to principals and resource scopes.
+- Conditions: contextual restrictions only when trusted attributes and semantics are defined.
+- Decisions: allow/deny with matched grant/policy provenance and a safe explanation.
+
+Do not copy AWS evaluation semantics blindly. Explicit deny, role assumption, policy precedence, conditions and resource inheritance require deliberate decisions. Default deny remains mandatory.
+
+### Protocol breadth
+
+NetGuard is a broad IAM and federation platform, not merely an OIDC issuer. Long-term interoperability targets include OAuth 2.0/OIDC, SAML 2.0, LDAP/LDAPS, SCIM 2.0, RADIUS and evaluated Kerberos/CAS/WS-Federation compatibility. It should also be able to consume upstream identity providers where feasible. Exact roles and profiles are tracked in docs/PROTOCOL-COVERAGE.md.
+
