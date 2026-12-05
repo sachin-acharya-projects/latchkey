@@ -17,6 +17,7 @@ import (
 	"github.com/sachin-acharya-projects/latchkey/internal/api"
 	"github.com/sachin-acharya-projects/latchkey/internal/config"
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
+	lkcrypto "github.com/sachin-acharya-projects/latchkey/internal/crypto"
 	"github.com/sachin-acharya-projects/latchkey/internal/events"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 	"github.com/sachin-acharya-projects/latchkey/internal/version"
@@ -48,6 +49,19 @@ func cmdServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	master, err := cfg.Security.MasterKey(nil)
+	if err != nil {
+		return fmt.Errorf("%w\nhint: point LATCH_SECURITY_MASTER_KEY_FILE at a file holding a random string of 32+ characters (server-configs: secret.master_key in services.conf, created by make secrets). Back it up: encrypted secrets cannot be recovered without it", err)
+	}
+	secretsKey, err := lkcrypto.Derive(master, lkcrypto.PurposeSecrets)
+	if err != nil {
+		return err
+	}
+	box, err := lkcrypto.NewBox(secretsKey)
+	if err != nil {
+		return err
+	}
+
 	dsn, err := cfg.Database.ConnString(nil)
 	if err != nil {
 		return err
@@ -75,6 +89,11 @@ func cmdServe(args []string) error {
 		log.Warn("no users yet: create the owner with `latch admin create-owner -username <name>` " +
 			"(in Docker: docker exec -it latchkey /latch admin create-owner -username <name>)")
 	}
+	keys, err := core.NewKeys(ctx, st, svc, box, lkcrypto.RotationPolicy{})
+	if err != nil {
+		return fmt.Errorf("signing keys: %w", err)
+	}
+	go keys.Run(ctx, func(err error) { log.Error("signing key rotation failed", "err", err) })
 	go disp.Run(ctx)
 	go watchExternalChanges(ctx, st, dec, log)
 

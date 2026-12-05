@@ -12,7 +12,7 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
   - goose migrations with the full core schema from [03](03-domain-model.md), including `realm_id`
   - sqlc for Postgres and SQLite
   - a test harness running both dialects
-- [ ] crypto: master key, HKDF sub-keys, AEAD helper, keyring with rotation states.
+- [x] crypto (2026-12-05): master key → HKDF sub-keys per purpose; AES-256-GCM box bound to the storage context, with key ids for master-key rotation; random tokens and token hashing; pairwise subjects; signing-key ring (ES256 default, RS256 for legacy apps) with next/active/retired states, automatic 30-day rotation, 7-day pre-publish, and private keys encrypted in `signing_keys`. `serve` requires the master key.
 - [x] Core services (2026-12-05): users, groups (nesting of 1 or less), apps (hosts, roles, actions), network zones (with an implicit `internet` zone), grants and policies validated against real data. Every change is audited and queued in the outbox, and access changes reload policies immediately. `Decider` adds account status, effective groups and zone resolution. Slugs are permanent (references use them). Service-account CRUD in core is still to do.
 - [x] **Policy engine:** IR types, grant compilation, evaluator, conditions (zone, cidr, time, auth.*, protocol, device), explainer. *Done 2026-12-05 in `internal/authz` (36 fixture cases, ~2.4 µs/decision).*
 - [x] Simulator (`core.Simulate`, `POST /access/simulate`, `?dry_run=true` on grants). A cache of each principal's status and groups (30 s TTL) is cleared on every change, and a cross-process change watch polls the newest audit sequence every 5 s. *(2026-12-05)*
