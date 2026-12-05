@@ -36,8 +36,9 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
   - [ ] Passkeys (WebAuthn).
 - [ ] Login web app (SvelteKit, always on) and account self-service (basic).
 - [x] Forward-auth endpoint *(2026-12-05)*: app resolved by host, a 302 to sign-in for browsers and 401 for others, a step-up redirect, friendly 403/404 pages with CLI hints, and identity headers (`Remote-User/-Id/-Email/-Name/-Groups/-Roles`, always all set). **Verified behind real Caddy 2.11** with the documented snippet: forged `Remote-*` headers never reach the app, including when Latchkey's value is empty.
-- [ ] Forward-auth token mode (bearer API keys for non-browser clients).
-- [ ] **Route rules** (`session`/`latchkey_token`/`app_native`/`public`) with the `upstream_introspect`, `passthrough` and app-password verifiers, plus the "Blocked clients" diagnostics.
+- [x] Forward-auth token mode *(2026-12-05)*: `latchkey_token` rules accept API keys as Bearer, or as the Basic password (`docker login`), with a Basic challenge.
+- [x] **Route rules** *(2026-12-05)*: `session`/`public`/`latchkey_token`/`app_native`, with the `passthrough` (requires a header or zones) and `upstream_introspect` verifiers. Introspection is cached by credential hash (60 s, or 10 s for failures), fails closed (503) when the app is down, treats unmapped accounts per rule (deny by default), and still enforces grants and account status. Per-rule zones. Every failure is a 401/403, never a redirect. API `GET/PUT /apps/{slug}/route-rules`, CLI `latch apps rules SLUG [-f FILE]`, examples in `examples/route-rules/` (Gitea for gt/tea/git/LFS, and the registry), all tested.
+- [ ] Route rules follow-ups: the `latchkey_app_password` verifier (needs per-app app passwords, P2) and "Blocked clients" diagnostics with a one-click rule suggestion (P2).
 - [ ] OIDC provider (zitadel/oidc): auth code with PKCE, refresh rotation, client credentials, introspection, revocation, logout, keyring rotation.
 - [ ] Console MVP as a **separate static container** (ADR-0005 amendment 2): Home, People, Apps (manual create), the Access matrix, the Explain page.
 - [ ] **Admins must use MFA** (ADR-0016): interactive access to `latchkey:*` requires MFA and the login flow forces enrollment. A guardrail shipped by default.

@@ -10,7 +10,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/sachin-acharya-projects/latchkey/internal/authz"
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
@@ -32,13 +34,16 @@ type Handler struct {
 	proxies *httpx.Proxies
 	login   *url.URL // e.g. https://auth.home.example/login
 	log     *slog.Logger
+	cache   *introCache
+	client  *http.Client // for upstream introspection
 }
 
 // New returns the handler. externalURL is Latchkey's public URL.
 func New(svc *core.Service, auth *core.Auth, dec *core.Decider, proxies *httpx.Proxies, externalURL *url.URL, log *slog.Logger) *Handler {
 	login := *externalURL
 	login.Path = "/login"
-	return &Handler{svc: svc, auth: auth, dec: dec, proxies: proxies, login: &login, log: log}
+	return &Handler{svc: svc, auth: auth, dec: dec, proxies: proxies, login: &login, log: log, cache: newIntroCache(),
+		client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 func wantsHTML(r *http.Request) bool {
@@ -75,6 +80,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	method := r.Header.Get("X-Forwarded-Method")
+	if method == "" {
+		method = http.MethodGet
+	}
+	ip := h.proxies.ClientIP(r)
+	rs, err := h.svc.GetRouteSettings(ctx, app.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rule := core.MatchRule(rs.Rules, method, uri, func(name string) bool { return r.Header.Get(name) != "" })
+	if rule != nil && len(rule.Zones) > 0 && !slices.ContainsFunc(h.dec.Zones().Resolve(ip), func(z string) bool { return slices.Contains(rule.Zones, z) }) {
+		h.log.Info("fwdauth: outside allowed zones", "app", app.Slug, "rule", rule.Name, "ip", ip.String())
+		h.page(w, r, http.StatusForbidden, "Not from here", app.Name+" can't be reached this way from your network.", "")
+		return
+	}
+	if rule != nil && rule.Mode != core.ModeSession {
+		h.serveRule(w, r, app, rule, rs.NativeAuth, ip)
+		return
+	}
+
 	signIn := func(stepUp bool) {
 		if !wantsHTML(r) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="latchkey"`)
@@ -100,7 +126,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		signIn(false)
 		return
 	}
-	ip := h.proxies.ClientIP(r)
 	actx := authz.Context{IP: ip, Authenticated: true, AMR: sess.AMR, ACR: sess.ACR, AuthTime: sess.AuthTime, Protocol: "fwdauth"}
 	principal := "user:" + sess.UserID
 	d, err := h.dec.Decide(ctx, principal, app.Slug+":access", "lk:"+app.Slug, actx)
@@ -118,24 +143,36 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"If you think it should, ask an administrator. They can check why with: latch explain <you> "+app.Slug)
 		return
 	}
-	u, err := h.svc.GetUser(ctx, sess.UserID)
-	if err != nil {
-		h.fail(w, r, err)
-		return
+	h.allow(w, r, app, principal, actx)
+}
+
+// allow answers 200 with the identity headers of principal.
+func (h *Handler) allow(w http.ResponseWriter, r *http.Request, app core.App, principal string, actx authz.Context) {
+	ctx := r.Context()
+	vals := map[string]string{}
+	if principal != "" {
+		roles, err := h.dec.RolesFor(ctx, principal, app.Slug, actx)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		vals["Remote-Groups"], vals["Remote-Roles"] = strings.Join(roles, ","), strings.Join(roles, ",")
+		if id, ok := strings.CutPrefix(principal, "user:"); ok {
+			u, err := h.svc.GetUser(ctx, id)
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			// Per-app usernames (AppIdentity) arrive in P2; until then the
+			// global username is sent.
+			vals["Remote-User"], vals["Remote-User-Id"], vals["Remote-Name"] = u.Username, u.ID, u.DisplayName
+			if u.Email != nil {
+				vals["Remote-Email"] = *u.Email
+			}
+		} else {
+			vals["Remote-User"], vals["Remote-User-Id"], vals["Remote-Name"] = principal, principal, principal
+		}
 	}
-	roles, err := h.dec.RolesFor(ctx, principal, app.Slug, actx)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	email := ""
-	if u.Email != nil {
-		email = *u.Email
-	}
-	// Per-app usernames (AppIdentity) arrive in P2; until then the global
-	// username is sent.
-	vals := map[string]string{"Remote-User": u.Username, "Remote-User-Id": u.ID, "Remote-Email": email,
-		"Remote-Name": u.DisplayName, "Remote-Groups": strings.Join(roles, ","), "Remote-Roles": strings.Join(roles, ",")}
 	for _, name := range identityHeaders {
 		w.Header().Set(name, vals[name])
 	}

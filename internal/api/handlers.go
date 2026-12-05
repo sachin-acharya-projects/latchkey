@@ -292,6 +292,27 @@ func (s *Server) register() {
 		s.noContent(w, r, s.svc.PutAppRole(r.Context(), s.actor(r), slug, core.RoleSpec{Slug: in.Slug, Name: in.Name,
 			Description: in.Description, Actions: in.Actions, Default: in.Default}))
 	})
+	s.handle("GET "+v1+"/apps/{slug}/route-rules", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !s.allow(w, r, act+"apps.read", res("apps", slug)) {
+			return
+		}
+		a, err := s.svc.GetApp(r.Context(), slug)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		rs, err := s.svc.GetRouteSettings(r.Context(), a.ID)
+		s.reply(w, r, 200, rs, err)
+	})
+	s.handle("PUT "+v1+"/apps/{slug}/route-rules", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		var in core.RouteSettings
+		if !s.allow(w, r, act+"apps.write", res("apps", slug)) || !s.body(w, r, &in) {
+			return
+		}
+		s.noContent(w, r, s.svc.SetRouteSettings(r.Context(), s.actor(r), slug, in))
+	})
 	s.handle("DELETE "+v1+"/apps/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		if !s.allow(w, r, act+"apps.write", res("apps", slug)) {

@@ -1,0 +1,15 @@
+# Route rules for Gitea behind the forward-auth gate (ADR-0015).
+# Makes `tea`/`gt` CLIs, git over HTTPS and LFS work with Gitea's own tokens,
+# while the web UI keeps using Latchkey sign-in.
+#   latch apps rules gitea -f examples/route-rules/gitea.yaml
+# Tip: if Gitea uses Latchkey via OIDC, you may not need the gate at all.
+rules:
+  - { name: well-known, paths: ["/.well-known/*"], mode: public }
+  - { name: oauth-cli, paths: ["/login/oauth/access_token", "/login/oauth/keys"], mode: public }
+  - { name: api, paths: ["/api/*"], require_header: Authorization, mode: app_native, verifier: upstream_introspect }
+  - { name: git-http, paths: ["/*/info/refs", "/*/git-upload-pack", "/*/git-receive-pack"], mode: app_native, verifier: upstream_introspect }
+  - { name: lfs, paths: ["/*/info/lfs/*"], mode: app_native, verifier: upstream_introspect }
+native_auth:
+  introspect_url: http://gitea:3000/api/v1/user   # reachable from the Latchkey container
+  user_field: login
+  cache_seconds: 60

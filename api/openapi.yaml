@@ -219,6 +219,10 @@ paths:
   /apps/{slug}/hosts:
     parameters: [{ $ref: "#/components/parameters/slug" }]
     put: { summary: Replace hosts, x-cli: "apps hosts", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /apps/{slug}/route-rules:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    get: { summary: "Forward-auth route rules and native-auth settings (ADR-0015)", x-cli: "apps rules", x-action: latchkey:apps.read, responses: { "200": { description: "{rules: [...], native_auth?}" } } }
+    put: { summary: "Replace route rules: modes session | public | latchkey_token | app_native (passthrough | upstream_introspect)", x-cli: "apps rules", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
   /apps/{slug}/roles/{role}:
     parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/role" }]
     put: { summary: Create or replace a role, x-cli: "apps role", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }

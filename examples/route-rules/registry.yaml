@@ -1,0 +1,5 @@
+# Docker registry: `docker login` with a Latchkey API key as the password.
+#   latch sa add ci && latch grant sa:ci registry user && latch keys create ci-push -owner sa:ci
+#   docker login registry.example.com -u ci -p lkk_...
+rules:
+  - { name: registry-api, paths: ["/v2/*", "/v2/"], mode: latchkey_token }

@@ -17,7 +17,7 @@ Everyday (talks to a server; run "latch login" first):
   latch explain WHO APP            why WHO can or cannot use APP (-ip, -action)
   latch users     list | get | add | set | set-password | disable | lock | enable | delete
   latch groups    list | add | set | delete | add-member | remove-member
-  latch apps      list | get | add | hosts | role | delete
+  latch apps      list | get | add | hosts | role | rules | delete
   latch zones     list | add | set
   latch grants    list | delete
   latch policies  list | get | apply -f FILE [-dry-run] | delete

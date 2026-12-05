@@ -456,7 +456,7 @@ func subcommand(args []string, def string) (string, []string) {
 var cliSubcommands = map[string][]string{
 	"users":    {"list", "get", "add", "set", "set-password", "disable", "lock", "enable", "delete"},
 	"groups":   {"list", "add", "set", "delete", "add-member", "remove-member"},
-	"apps":     {"list", "get", "add", "hosts", "role", "delete"},
+	"apps":     {"list", "get", "add", "hosts", "role", "rules", "delete"},
 	"zones":    {"list", "add", "set"},
 	"grants":   {"list", "delete"},
 	"policies": {"list", "get", "apply", "delete"},
@@ -673,6 +673,58 @@ func cmdApps(args []string) error {
 			return err
 		}
 		return done("App %s now answers to %s", args[0], strings.Join(args[1:], ", "))
+	case "rules":
+		fs := flag.NewFlagSet("apps rules", flag.ContinueOnError)
+		file := fs.String("f", "", "set rules from a YAML/JSON file ({rules: [...], native_auth: {...}})")
+		clearAll := fs.Bool("clear", false, "remove every rule (all requests use browser sign-in)")
+		usageFor(fs, "apps rules SLUG [-f FILE | -clear]   (no flag: show)")
+		pos, err := parseFlags(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		path := "/apps/" + pos[0] + "/route-rules"
+		switch {
+		case *clearAll:
+			if err := c.do("PUT", path, nil, map[string]any{"rules": []any{}}, nil); err != nil {
+				return err
+			}
+			return done("Removed all route rules of %s", pos[0])
+		case *file != "":
+			raw, err := os.ReadFile(*file) //nolint:gosec // user-chosen file
+			if err != nil {
+				return err
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(raw, &doc); err != nil {
+				return fmt.Errorf("%s: %w", *file, err)
+			}
+			if err := c.do("PUT", path, nil, doc, nil); err != nil {
+				return err
+			}
+			n, _ := doc["rules"].([]any)
+			return done("Set %d route rule(s) on %s", len(n), pos[0])
+		}
+		var rs map[string]any
+		if err := c.do("GET", path, nil, nil, &rs); err != nil {
+			return err
+		}
+		if jsonOutput {
+			return printJSON(rs)
+		}
+		rules, _ := rs["rules"].([]any)
+		rows := make([]map[string]any, 0, len(rules))
+		for _, x := range rules {
+			rows = append(rows, x.(map[string]any))
+		}
+		if err := printTable(rows, f("RULE", "name"), f("PATHS", "paths"), f("METHODS", "methods"), f("HEADER", "require_header"),
+			f("ZONES", "zones"), f("MODE", "mode"), f("VERIFIER", "verifier")); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(out, "Anything else: browser sign-in (session).")
+		if n, ok := rs["native_auth"].(map[string]any); ok {
+			_, _ = fmt.Fprintf(out, "App credentials are checked at %s (username field %q).\n", str(n["introspect_url"]), str(n["user_field"]))
+		}
+		return nil
 	case "role":
 		fs := flag.NewFlagSet("apps role", flag.ContinueOnError)
 		name := fs.String("name", "", "display name")
