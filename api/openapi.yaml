@@ -171,96 +171,99 @@ components:
               after: { type: array, items: { type: string } }
 paths:
   /me:
-    get: { summary: Who am I (principal, key scopes, client IP), x-action: none, responses: { "200": { description: OK } } }
+    get: { summary: Who am I (principal, key scopes, client IP), x-cli: "whoami", x-action: none, responses: { "200": { description: OK } } }
   /users:
     get:
+      x-cli: "users list"
       summary: List users (query q, status, cursor, limit)
       x-action: latchkey:users.read
       responses: { "200": { description: Page of users } }
     post:
+      x-cli: "users add"
       summary: Create a user
       x-action: latchkey:users.write
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
       responses: { "201": { description: Created }, "422": { $ref: "#/components/responses/Problem" } }
   /users/{id}:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    get: { summary: Get a user, x-action: latchkey:users.read, responses: { "200": { description: OK }, "404": { $ref: "#/components/responses/Problem" } } }
-    patch: { summary: Update a user (send version), x-action: latchkey:users.write, responses: { "200": { description: OK }, "412": { $ref: "#/components/responses/Problem" } } }
-    delete: { summary: Delete a user (and their grants and keys), x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    get: { summary: Get a user, x-cli: "users get", x-action: latchkey:users.read, responses: { "200": { description: OK }, "404": { $ref: "#/components/responses/Problem" } } }
+    patch: { summary: Update a user (send version), x-cli: "users set", x-action: latchkey:users.write, responses: { "200": { description: OK }, "412": { $ref: "#/components/responses/Problem" } } }
+    delete: { summary: Delete a user (and their grants and keys), x-cli: "users delete", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /users/{id}/status:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    put: { summary: "Set status: active, disabled or locked (with reason)", x-action: latchkey:users.status, responses: { "200": { description: OK } } }
+    put: { summary: "Set status: active, disabled or locked (with reason)", x-cli: "users disable", x-action: latchkey:users.status, responses: { "200": { description: OK } } }
   /users/{id}/password:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    put: { summary: "Set a user's password {password}; ends their sessions unless you set your own", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
+    put: { summary: "Set a user's password {password}; ends their sessions unless you set your own", x-cli: "users set-password", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
   /users/{id}/groups:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    get: { summary: Effective groups (direct and parent), x-action: latchkey:users.read, responses: { "200": { description: OK } } }
+    get: { summary: Effective groups (direct and parent), x-cli: "users get", x-action: latchkey:users.read, responses: { "200": { description: OK } } }
   /groups:
-    get: { summary: List groups, x-action: latchkey:groups.read, responses: { "200": { description: OK } } }
-    post: { summary: Create a group, x-action: latchkey:groups.write, responses: { "201": { description: Created } } }
+    get: { summary: List groups, x-cli: "groups list", x-action: latchkey:groups.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a group, x-cli: "groups add", x-action: latchkey:groups.write, responses: { "201": { description: Created } } }
   /groups/{slug}:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    patch: { summary: Update name, description or parent (send version), x-action: latchkey:groups.write, responses: { "200": { description: OK } } }
-    delete: { summary: Delete a group and its grants, x-action: latchkey:groups.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    patch: { summary: Update name, description or parent (send version), x-cli: "groups set", x-action: latchkey:groups.write, responses: { "200": { description: OK } } }
+    delete: { summary: Delete a group and its grants, x-cli: "groups delete", x-action: latchkey:groups.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /groups/{slug}/members/{user}:
     parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/user" }]
-    put: { summary: "Add a member (optional body: {expires_at})", x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
-    delete: { summary: Remove a member, x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    put: { summary: "Add a member (optional body: {expires_at})", x-cli: "groups add-member", x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    delete: { summary: Remove a member, x-cli: "groups remove-member", x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /apps:
-    get: { summary: List apps, x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
-    post: { summary: Create an app with hosts and roles, x-action: latchkey:apps.write, responses: { "201": { description: Created } } }
+    get: { summary: List apps, x-cli: "apps list", x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
+    post: { summary: Create an app with hosts and roles, x-cli: "apps add", x-action: latchkey:apps.write, responses: { "201": { description: Created } } }
   /apps/{slug}:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    get: { summary: Get an app with hosts and roles, x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
-    delete: { summary: Delete an app (hosts, roles and grants go with it), x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    get: { summary: Get an app with hosts and roles, x-cli: "apps get", x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
+    delete: { summary: Delete an app (hosts, roles and grants go with it), x-cli: "apps delete", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /apps/{slug}/hosts:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    put: { summary: Replace hosts, x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    put: { summary: Replace hosts, x-cli: "apps hosts", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /apps/{slug}/roles/{role}:
     parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/role" }]
-    put: { summary: Create or replace a role, x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    put: { summary: Create or replace a role, x-cli: "apps role", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /zones:
-    get: { summary: List network zones, x-action: latchkey:zones.read, responses: { "200": { description: OK } } }
-    post: { summary: Create a zone, x-action: latchkey:zones.write, responses: { "201": { description: Created } } }
+    get: { summary: List network zones, x-cli: "zones list", x-action: latchkey:zones.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a zone, x-cli: "zones add", x-action: latchkey:zones.write, responses: { "201": { description: Created } } }
   /zones/{slug}/cidrs:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    put: { summary: Replace a zone's CIDRs (send version), x-action: latchkey:zones.write, responses: { "200": { description: OK } } }
+    put: { summary: Replace a zone's CIDRs (send version), x-cli: "zones set", x-action: latchkey:zones.write, responses: { "200": { description: OK } } }
   /grants:
-    get: { summary: List grants (query principal, app), x-action: latchkey:grants.read, responses: { "200": { description: OK } } }
+    get: { summary: List grants (query principal, app), x-cli: "grants list", x-action: latchkey:grants.read, responses: { "200": { description: OK } } }
     post:
+      x-cli: "grant"
       summary: Create a grant; with ?dry_run=true returns a Simulation instead
       x-action: latchkey:grants.write
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Grant" } } } }
       responses: { "201": { description: Created }, "200": { description: Dry-run simulation } }
   /grants/{id}:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    delete: { summary: Delete a grant, x-action: latchkey:grants.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    delete: { summary: Delete a grant, x-cli: "grants delete", x-action: latchkey:grants.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /policies:
-    get: { summary: List custom policies, x-action: latchkey:policies.read, responses: { "200": { description: OK } } }
-    post: { summary: Create a policy, x-action: latchkey:policies.write, responses: { "201": { description: Created } } }
+    get: { summary: List custom policies, x-cli: "policies list", x-action: latchkey:policies.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a policy, x-cli: "policies apply", x-action: latchkey:policies.write, responses: { "201": { description: Created } } }
   /policies/{id}:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    put: { summary: Replace a policy (send version), x-action: latchkey:policies.write, responses: { "200": { description: OK } } }
-    delete: { summary: Delete a policy, x-action: latchkey:policies.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    put: { summary: Replace a policy (send version), x-cli: "policies apply", x-action: latchkey:policies.write, responses: { "200": { description: OK } } }
+    delete: { summary: Delete a policy, x-cli: "policies delete", x-action: latchkey:policies.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /access/explain:
-    post: { summary: "Explain a decision: {subject, action?, resource, ip?, context?}", x-action: latchkey:grants.read, responses: { "200": { description: Decision with explanation and trace } } }
+    post: { summary: "Explain a decision: {subject, action?, resource, ip?, context?}", x-cli: "explain", x-action: latchkey:grants.read, responses: { "200": { description: Decision with explanation and trace } } }
   /access/simulate:
-    post: { summary: Preview who gains or loses access from proposed grant/policy changes, x-action: latchkey:grants.read, responses: { "200": { description: Simulation } } }
+    post: { summary: Preview who gains or loses access from proposed grant/policy changes, x-cli: "policies apply", x-action: latchkey:grants.read, responses: { "200": { description: Simulation } } }
   /service-accounts:
-    get: { summary: List service accounts, x-action: latchkey:service_accounts.read, responses: { "200": { description: OK } } }
-    post: { summary: Create a service account, x-action: latchkey:service_accounts.write, responses: { "201": { description: Created } } }
+    get: { summary: List service accounts, x-cli: "sa list", x-action: latchkey:service_accounts.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a service account, x-cli: "sa add", x-action: latchkey:service_accounts.write, responses: { "201": { description: Created } } }
   /service-accounts/{slug}:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    delete: { summary: Delete a service account (grants and keys too), x-action: latchkey:service_accounts.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    delete: { summary: Delete a service account (grants and keys too), x-cli: "sa delete", x-action: latchkey:service_accounts.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /service-accounts/{slug}/disabled:
     parameters: [{ $ref: "#/components/parameters/slug" }]
-    put: { summary: Disable (revokes keys) or enable, x-action: latchkey:service_accounts.write, responses: { "200": { description: OK } } }
+    put: { summary: Disable (revokes keys) or enable, x-cli: "sa disable", x-action: latchkey:service_accounts.write, responses: { "200": { description: OK } } }
   /api-keys:
-    get: { summary: List API keys (query owner), x-action: latchkey:api_keys.read, responses: { "200": { description: OK } } }
-    post: { summary: "Create a key {owner, name, scopes?, ttl_seconds?}; the token is returned once", x-action: latchkey:api_keys.write, responses: { "201": { description: Created } } }
+    get: { summary: List API keys (query owner), x-cli: "keys list", x-action: latchkey:api_keys.read, responses: { "200": { description: OK } } }
+    post: { summary: "Create a key {owner, name, scopes?, ttl_seconds?}; the token is returned once", x-cli: "keys create", x-action: latchkey:api_keys.write, responses: { "201": { description: Created } } }
   /api-keys/{id}:
     parameters: [{ $ref: "#/components/parameters/id" }]
-    delete: { summary: Revoke a key, x-action: latchkey:api_keys.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    delete: { summary: Revoke a key, x-cli: "keys revoke", x-action: latchkey:api_keys.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /audit:
-    get: { summary: Audit log, newest first (query actor, action, target_type, target_id, cursor, limit), x-action: latchkey:audit.read, responses: { "200": { description: OK } } }
+    get: { summary: Audit log, newest first (query actor, action, target_type, target_id, cursor, limit), x-cli: "audit", x-action: latchkey:audit.read, responses: { "200": { description: OK } } }

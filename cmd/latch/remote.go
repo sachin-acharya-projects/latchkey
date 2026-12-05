@@ -451,8 +451,21 @@ func subcommand(args []string, def string) (string, []string) {
 	return args[0], args[1:]
 }
 
-func unknownSub(group, sub, valid string) error {
-	return fmt.Errorf("unknown command %q for %s (valid: %s)", sub, group, valid)
+// cliSubcommands lists every subcommand per command group. It drives the
+// "unknown command" help and the API/CLI parity test (openapi x-cli).
+var cliSubcommands = map[string][]string{
+	"users":    {"list", "get", "add", "set", "set-password", "disable", "lock", "enable", "delete"},
+	"groups":   {"list", "add", "set", "delete", "add-member", "remove-member"},
+	"apps":     {"list", "get", "add", "hosts", "role", "delete"},
+	"zones":    {"list", "add", "set"},
+	"grants":   {"list", "delete"},
+	"policies": {"list", "get", "apply", "delete"},
+	"keys":     {"list", "create", "revoke"},
+	"sa":       {"list", "add", "disable", "enable", "delete"},
+}
+
+func unknownSub(group, sub, _ string) error {
+	return fmt.Errorf("unknown command %q for %s (valid: %s)", sub, group, strings.Join(cliSubcommands[group], ", "))
 }
 
 // ---------------------------------------------------------------- groups
@@ -487,6 +500,37 @@ func cmdGroups(args []string) error {
 			return err
 		}
 		return done("Created group %s", pos[0])
+	case "set", "update":
+		fs := flag.NewFlagSet("groups set", flag.ContinueOnError)
+		name := fs.String("name", "\x00", "new display name")
+		desc := fs.String("description", "\x00", "new description")
+		parent := fs.String("parent", "\x00", "new parent group slug ('' removes the parent)")
+		usageFor(fs, "groups set SLUG [-name N] [-description D] [-parent P]")
+		pos, err := parseFlags(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		var p page
+		if err := c.do("GET", "/groups", nil, nil, &p); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(p.Data, func(g map[string]any) bool { return g["slug"] == pos[0] })
+		if i < 0 {
+			return fmt.Errorf("no group %q", pos[0])
+		}
+		patch := map[string]any{"version": p.Data[i]["version"]}
+		for k, v := range map[string]*string{"name": name, "description": desc, "parent": parent} {
+			if *v != "\x00" {
+				patch[k] = *v
+			}
+		}
+		if len(patch) == 1 {
+			return errors.New("nothing to change (use -name, -description or -parent)")
+		}
+		if err := c.do("PATCH", "/groups/"+pos[0], nil, patch, nil); err != nil {
+			return err
+		}
+		return done("Updated group %s", pos[0])
 	case "delete", "rm":
 		fs := flag.NewFlagSet("groups delete", flag.ContinueOnError)
 		yes := fs.Bool("yes", false, "do not ask for confirmation")
