@@ -49,12 +49,21 @@ func cmdExplain(args []string) error {
 		_, _ = fmt.Fprintln(fs.Output(), "Usage: latch explain (-db DSN | -f bundle.yaml) -subject user:alice -resource lk:jellyfin [flags]")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	pos, err := parseFlags(fs, args, 0)
+	if err != nil {
 		return err
+	}
+	// Remote form: latch explain WHO APP [-action A] [-ip IP]
+	if *file == "" && fs.Lookup("db").Value.String() == "" && len(pos) >= 2 {
+		res := pos[1]
+		if !strings.HasPrefix(res, "lk:") {
+			res = "lk:" + res
+		}
+		return remoteExplain(pos[0], *action, res, *ip)
 	}
 	if *subject == "" || *resource == "" {
 		fs.Usage()
-		return errors.New("-subject and -resource are required")
+		return errors.New("-subject and -resource are required (or use: latch explain WHO APP)")
 	}
 	typ, id, ok := strings.Cut(*subject, ":")
 	if !ok {

@@ -19,6 +19,7 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - [x] Hash-chained audit log (with `VerifyAudit`, tested against tampering, deletion and 20 concurrent writers) and outbox writer and claimer.
 - [x] Outbox dispatcher: routing by topic prefix, exponential backoff, dead-lettering, panic isolation, safe across instances via `SKIP LOCKED`, purging of delivered events. *(2026-12-05)*
 - [x] REST API v1 (2026-12-05): users, groups and members, apps (hosts, roles), zones, grants, policies, explain, simulate, service accounts, API keys and audit. Every call is authorized by the engine. `api/openapi.yaml` is checked against the routes by a test. The built-in `latchkey` app has owner, admin, helpdesk and viewer roles, and delegation per object works (for example one group).
+- [x] Admin CLI over the REST API (2026-12-05): `login`/`whoami`, `users`, `groups`, `apps`, `zones`, `grant` (with `-zone`, `-for 7d`, `-mfa`, `-deny`, `-dry-run`), `grants`, `policies apply -f [-dry-run]`, `keys`, `sa`, `audit`, remote `explain WHO APP`.
 - [x] CLI: `serve` (API, event worker, built-ins, change watch), `health`, `migrate [up|status]`, `admin create-owner` (prints the API key once), `explain`, `version`.
 - [x] Dockerfile (distroless, non-root, 29 MB image). Verified in a compose stack that mirrors server-configs: healthy, about 4 MiB RAM at idle, clean shutdown, fails fast on a wrong DB password.
 
@@ -104,6 +105,7 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 Upstream federation (OIDC, SAML, social), **account linking only** (ADR-0016), and external LDAP/AD as a user source · Authentik/Keycloak importers (moved from P2) · RADIUS server (optional module: per-user Wi-Fi/VPN) · CAS (optional) · CEL conditions and claim mappers · PAR, DPoP, RAR, dynamic client registration · mTLS and client-certificate posture · ACL export to Headscale/Tailscale · Terraform/OpenTofu provider · GraphQL read layer (if the admin panel needs it) · realm UI (multi-tenant) · i18n.
 
 ## Cross-cutting definition of done (every phase)
+- **CLI parity (owner requirement):** every REST API capability also has a `latch` command (tables by default, `--json` for scripts, usernames and slugs accepted in place of IDs), so the console is never required. The console stays a first-class UI on the same API. Covered by `cmd/latch/cli_test.go`, which drives the CLI against a real server.
 - The OpenAPI spec is updated and linted.
 - Audit events are emitted for every mutation.
 - Docs are updated in `docs/`.
