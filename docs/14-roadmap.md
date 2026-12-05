@@ -30,6 +30,8 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 ## P1: Replace the gate (about 4–5 weeks)
 **Tasks**
 - [ ] Login pipeline: identify, password, TOTP, passkey, recovery codes, sessions, step-up.
+  - [x] *(2026-12-05)* Core authentication: argon2id passwords (64 MiB, at most 4 hashed at once, transparent rehash), NIST-style password policy (a short common-password list for now; TODO: embed the larger breached list), RFC 6238 TOTP with replay protection, 10 single-use recovery codes, throttling per IP+account (hard), per account (soft, at most 60 s, so the owner can't be locked out) and per IP, the same response and timing for unknown users, sessions (7 d absolute / 24 h idle, 30 d with "remember me"), step-up, "sign out everywhere", and revoking all sessions on an admin password reset.
+  - [ ] Login web flow (pages, flow cookie, CSRF), passkeys (WebAuthn), step-up redirects.
 - [ ] Login web app (SvelteKit, always on) and account self-service (basic).
 - [ ] Forward-auth endpoint with headers, token mode, the Caddy snippet, and the friendly 403/404 pages.
 - [ ] **Route rules** (`session`/`latchkey_token`/`app_native`/`public`) with the `upstream_introspect`, `passthrough` and app-password verifiers, plus the "Blocked clients" diagnostics.

@@ -6,3 +6,6 @@
 Both are SvelteKit static builds, chosen for small bundles and no Node runtime in production. The dashboard only uses the public REST API, with no private endpoints.
 
 **Consequences.** The external admin panel and the built-in dashboard reach feature parity through the same API.
+
+## Amendment (2026-12-05, start of P1)
+**The login, consent and account pages are server-rendered Go templates (`html/template`), not SvelteKit.** They are always on and security-critical, and there are only a handful of them. Server rendering gives a strict CSP with no client bundle, nothing to hydrate, and no Node toolchain in the build. The only JavaScript is a small script for WebAuthn passkeys. **The admin dashboard stays SvelteKit**, embedded and optional, as decided above.
