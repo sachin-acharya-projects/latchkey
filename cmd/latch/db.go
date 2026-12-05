@@ -2,35 +2,31 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/sachin-acharya-projects/latchkey/internal/config"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 )
 
-// dsnFlag registers -db and resolves the DSN from, in order: the flag,
-// LATCH_DATABASE_DSN, or the file named by LATCH_DATABASE_DSN_FILE (Docker
-// secrets).
+// dsnFlag registers -db and -config. The DSN comes from -db, or else from
+// the configuration (file named by -config / $LATCH_CONFIG_FILE, then LATCH_*
+// env vars: either LATCH_DATABASE_DSN(_FILE) or the server-configs style
+// LATCH_DATABASE_HOST/NAME/USER/PASSWORD_FILE).
 func dsnFlag(fs *flag.FlagSet) func() (string, error) {
-	db := fs.String("db", "", "database DSN (postgres://… or sqlite:///path); default $LATCH_DATABASE_DSN or $LATCH_DATABASE_DSN_FILE")
+	db := fs.String("db", "", "database DSN (postgres://… or sqlite:///path); overrides the configuration")
+	cfgPath := fs.String("config", os.Getenv("LATCH_CONFIG_FILE"), "TOML config file (optional; env vars override it)")
 	return func() (string, error) {
 		if *db != "" {
 			return *db, nil
 		}
-		if v := os.Getenv("LATCH_DATABASE_DSN"); v != "" {
-			return v, nil
+		cfg, err := config.Load(*cfgPath, nil)
+		if err != nil {
+			return "", err
 		}
-		if f := os.Getenv("LATCH_DATABASE_DSN_FILE"); f != "" {
-			b, err := os.ReadFile(f) //nolint:gosec // operator-chosen secret file
-			if err != nil {
-				return "", err
-			}
-			return strings.TrimSpace(string(b)), nil
-		}
-		return "", errors.New("no database configured: pass -db or set LATCH_DATABASE_DSN")
+		return cfg.Database.ConnString(nil)
 	}
 }
 

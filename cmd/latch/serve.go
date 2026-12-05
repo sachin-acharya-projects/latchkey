@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/sachin-acharya-projects/latchkey/internal/config"
+	"github.com/sachin-acharya-projects/latchkey/internal/core"
+	"github.com/sachin-acharya-projects/latchkey/internal/store"
+	"github.com/sachin-acharya-projects/latchkey/internal/version"
+)
+
+func newLogger(c config.Log) *slog.Logger {
+	var lvl slog.Level
+	_ = lvl.UnmarshalText([]byte(c.Level))
+	opts := &slog.HandlerOptions{Level: lvl}
+	if c.Format == "text" {
+		return slog.New(slog.NewTextHandler(os.Stderr, opts))
+	}
+	return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+}
+
+func cmdServe(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	cfgPath := fs.String("config", os.Getenv("LATCH_CONFIG_FILE"), "TOML config file (optional; env vars override it)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*cfgPath, nil)
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg.Log)
+	slog.SetDefault(log)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	dsn, err := cfg.Database.ConnString(nil)
+	if err != nil {
+		return err
+	}
+	st, err := openWithRetry(ctx, log, dsn)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Migrate(ctx); err != nil {
+		return err
+	}
+
+	var dec *core.Decider
+	svc := core.New(st, store.DefaultRealm, func(c context.Context) { dec.Reload(c) })
+	if dec, err = core.NewDecider(ctx, st, svc); err != nil {
+		return fmt.Errorf("load policies: %w", err)
+	}
+	dec.OnReloadError = func(err error) { log.Error("policy reload failed; previous policies stay active", "err", err) }
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if _, err := st.MigrationStatuses(c); err != nil {
+			writeJSON(w, 503, map[string]string{"status": "unavailable", "reason": "database"})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"status": "ready"})
+	})
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, 200, map[string]string{"version": version.Version, "commit": version.Commit, "date": version.Date})
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.Server.HTTPListen,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Info("latchkey started", "version", version.Version, "listen", cfg.Server.HTTPListen, "db", st.Dialect(),
+		"dashboard", cfg.Features.Dashboard, "ldap", cfg.Features.LDAP)
+
+	select {
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// openWithRetry waits for the database, which may still be starting when
+// the container comes up (compose depends_on covers most, not all, cases).
+func openWithRetry(ctx context.Context, log *slog.Logger, dsn string) (*store.Store, error) {
+	delay := time.Second
+	for attempt := 1; ; attempt++ {
+		st, err := store.Open(ctx, dsn)
+		if err == nil {
+			return st, nil
+		}
+		if store.IsAuthError(err) {
+			return nil, fmt.Errorf("%w\nhint: the database rejected the user or password; check LATCH_DATABASE_USER and the file in LATCH_DATABASE_PASSWORD_FILE (it must match the password the database user was created with)", err)
+		}
+		if attempt >= 10 {
+			return nil, err
+		}
+		log.Warn("database not reachable yet, retrying", "attempt", attempt, "in", delay.String(), "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, 15*time.Second)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// cmdHealth is the container healthcheck (the image has no shell or curl):
+// it exits 0 when /ready answers 200.
+func cmdHealth(args []string) error {
+	fs := flag.NewFlagSet("health", flag.ContinueOnError)
+	cfgPath := fs.String("config", os.Getenv("LATCH_CONFIG_FILE"), "TOML config file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	listen := ":9000"
+	if cfg, err := config.Load(*cfgPath, nil); err == nil {
+		listen = cfg.Server.HTTPListen
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return err
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/ready")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("not ready: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

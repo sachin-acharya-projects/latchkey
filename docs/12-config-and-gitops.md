@@ -1,7 +1,7 @@
 # 12: Configuration and GitOps
 
 ## Static config (bootstrap)
-`/etc/latchkey/latchkey.toml`. Every key can be overridden with `LATCH_<SECTION>_<KEY>`.
+The TOML file is optional (`-config` or `$LATCH_CONFIG_FILE`). Every key can be set or overridden with `LATCH_<SECTION>_<KEY>`, for example `LATCH_DATABASE_PASSWORD_FILE`. List values in env vars are comma- or space-separated, and empty env values are ignored. Unknown keys in the file are an error, which catches typos. The loader is in `internal/config`.
 ```toml
 [server]
 external_url   = "https://auth.home.example"
@@ -10,7 +10,14 @@ trusted_proxies = ["172.16.0.0/12"]
 cookie_domain  = "home.example"
 
 [database]
-dsn_file = "/run/secrets/latchkey_dsn"        # or dsn = "sqlite:///data/latchkey.db"
+# Either the parts (how server-configs provisions every service)…
+host          = "postgres"
+port          = 5432
+name          = "latchkey_db"                   # LATCH_DATABASE_NAME, from services.env
+user          = "latchkey_user"                 # LATCH_DATABASE_USER, from services.env
+password_file = "/run/secrets/latchkey_db_password"
+sslmode       = "disable"                       # internal Docker network
+# …or a full DSN: dsn = "sqlite:///data/latchkey.db" / dsn_file = "/run/secrets/…"
 
 [security]
 master_key_file = "/run/secrets/latchkey_master_key"

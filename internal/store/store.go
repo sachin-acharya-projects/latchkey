@@ -190,3 +190,13 @@ func checkOne(res sql.Result, err error, versioned bool) error {
 	}
 	return nil
 }
+
+// IsAuthError reports whether err is the database rejecting the credentials
+// (wrong user or password). Retrying will not help.
+func IsAuthError(err error) bool {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code == "28P01" || pg.Code == "28000"
+	}
+	return false
+}

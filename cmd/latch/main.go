@@ -12,12 +12,14 @@ Usage:
   latch <command> [flags]
 
 Commands:
+  serve       Run the server (config: -config file and LATCH_* env vars)
+  health      Exit 0 if the local server is ready (container healthcheck)
   version     Print version information
   migrate     Apply database migrations (migrate status: list them)
   explain     Explain an authorization decision (-db DSN, or offline -f bundle.yaml)
   help        Show this help
 
-Planned (see docs/14-roadmap.md): serve, plan, apply, export,
+Planned (see docs/14-roadmap.md): plan, apply, export,
 import authentik, admin, keys, audit, user.
 `
 
@@ -30,6 +32,10 @@ func main() {
 	switch os.Args[1] {
 	case "version", "--version", "-v":
 		err = cmdVersion()
+	case "serve":
+		err = cmdServe(os.Args[2:])
+	case "health":
+		err = cmdHealth(os.Args[2:])
 	case "migrate":
 		err = cmdMigrate(os.Args[2:])
 	case "explain":

@@ -38,6 +38,9 @@ const (
 	ReasonGuardrail    = "guardrail"
 	ReasonBoundary     = "boundary"
 	ReasonImplicitDeny = "implicit_deny"
+	// ReasonSubjectInactive is set by callers (not the engine) when the
+	// subject is disabled, locked or unknown; no policy is evaluated.
+	ReasonSubjectInactive = "subject_inactive"
 )
 
 // Decide answers one request. The algorithm (docs/04-authorization.md):

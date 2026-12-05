@@ -7,19 +7,20 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
   - Go module and directory layout as in [02](02-architecture.md)
   - Makefile and golangci-lint with depguard layering rules
   - CI: lint, test, vuln check, build
-- [ ] Static config loader (TOML + env) and slog logging. *(DSN resolution from `-db` / `LATCH_DATABASE_DSN` / `LATCH_DATABASE_DSN_FILE` exists.)*
+- [x] Static config loader (TOML + `LATCH_*` env, built for server-configs: DB parts plus password file, master key from any random string 32+ chars) and slog logging. *(2026-12-05)*
 - [x] Store (2026-12-05: portable SQL instead of sqlc, see the ADR-0003 amendment; P0 tables; tested on SQLite and Postgres 17):
   - goose migrations with the full core schema from [03](03-domain-model.md), including `realm_id`
   - sqlc for Postgres and SQLite
   - a test harness running both dialects
 - [ ] crypto: master key, HKDF sub-keys, AEAD helper, keyring with rotation states.
-- [ ] Core services: users, groups (nesting of 1 or less), apps, app roles and actions, network zones, service accounts. *(Started: username/email normalization in `internal/core/identity`; a database-backed policy source in `internal/core/access` that keeps the last good set on a bad reload.)*
+- [x] Core services (2026-12-05): users, groups (nesting of 1 or less), apps (hosts, roles, actions), network zones (with an implicit `internet` zone), grants and policies validated against real data. Every change is audited and queued in the outbox, and access changes reload policies immediately. `Decider` adds account status, effective groups and zone resolution. Slugs are permanent (references use them). Service-account CRUD in core is still to do.
 - [x] **Policy engine:** IR types, grant compilation, evaluator, conditions (zone, cidr, time, auth.*, protocol, device), explainer. *Done 2026-12-05 in `internal/authz` (36 fixture cases, ~2.4 µs/decision).*
 - [ ] Policy engine follow-ups: simulator (diff of affected pairs), decision cache with version-based invalidation.
 - [x] Hash-chained audit log (with `VerifyAudit`, tested against tampering, deletion and 20 concurrent writers) and outbox writer and claimer.
 - [ ] Outbox dispatcher (worker loop, backoff policy, handlers).
 - [ ] OpenAPI v1 skeleton covering users, groups, apps, grants, explain and simulate, plus the generated server.
-- [ ] CLI: `serve`, `migrate`, `admin create-owner`, `explain`. *(`version`, `migrate [up|status]` and `explain` (`-db` or offline `-f`) exist.)*
+- [ ] CLI: `serve`, `migrate`, `admin create-owner`, `explain`. *(`serve` (health/ready/version only), `health`, `version`, `migrate [up|status]` and `explain` exist; `admin create-owner` is still to do.)*
+- [x] Dockerfile (distroless, non-root, 29 MB image). Verified in a compose stack that mirrors server-configs: healthy, about 4 MiB RAM at idle, clean shutdown, fails fast on a wrong DB password.
 
 **Acceptance**
 - The authz table tests pass (at least 150 cases: deny precedence, boundaries, guardrails, conditions, nesting).

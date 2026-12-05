@@ -107,6 +107,8 @@ func (d Decision) Explain() string {
 		b.WriteString("  An explicit deny always wins over any allow.\n")
 	case ReasonGuardrail:
 		fmt.Fprintf(&b, "DENIED: %s\n  ✖ no realm guardrail permits this action.\n", q)
+	case ReasonSubjectInactive:
+		fmt.Fprintf(&b, "DENIED: %s\n  ✖ the account is disabled, locked or does not exist.\n", q)
 	case ReasonBoundary:
 		fmt.Fprintf(&b, "DENIED: %s\n  ✖ outside %s's permission boundary.\n", q, r.Subject.Principal())
 	default:

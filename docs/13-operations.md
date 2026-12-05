@@ -1,42 +1,96 @@
 # 13: Operations
 
-## Deployment in server-configs (target state)
-**`docker-compose.yml`:** this replaces the `authentik-server` and `authentik-worker` services.
-```yaml
-latchkey:
-  image: ghcr.io/<owner>/latchkey:<version>
-  restart: unless-stopped
-  read_only: true
-  user: "65532:65532"
-  cap_drop: [ALL]
-  environment:
-    LATCH_SERVER_EXTERNAL_URL: https://auth.${CUSTOM_DNS}
-    LATCH_SERVER_COOKIE_DOMAIN: ${CUSTOM_DNS}
-    LATCH_FEATURES_LDAP: "true"
-  secrets: [latchkey_dsn, latchkey_master_key, latchkey_bootstrap_password]
-  volumes:
-    - ./latchkey/latchkey.yaml:/config/latchkey.yaml:ro
-  depends_on: [postgres]
-  labels:
-    caddy: auth.${CUSTOM_DNS}
-    caddy.reverse_proxy: "{{upstreams 9000}}"
-  healthcheck:
-    test: ["CMD", "/latch", "health"]
-```
-**`services.conf`:**
+## Deployment in server-configs
+Verified on 2026-12-05 against `~/Desktop/project-list/server-configs`. Latchkey follows the conventions every other service there uses:
+- The DB name and user come from `services.conf`, which `make init` turns into `services.env`.
+- Each secret is a file in `secrets/`, mounted at `/run/secrets/<name>`.
+- The shared Postgres 17 runs on the external network `db_net`.
+- Caddy reaches services on `proxy_net`, and snippets are labels on the `caddy` service.
+
+### 1. `services.conf`
 ```ini
 [latchkey]
 portal_name        = Latchkey
 portal_category    = Security
 portal_icon        = shield
+portal_description = Identity provider, SSO and access control for every service
 engine             = postgres
 db                 = latchkey_db
 user               = latchkey_user
 secret             = latchkey_db_password
-secret.master_key  = latchkey_master_key||Master key for secrets-at-rest encryption
-secret.bootstrap   = latchkey_bootstrap_password||Initial admin password
+env_name.db        = LATCH_DATABASE_NAME
+env_name.user      = LATCH_DATABASE_USER
+env.LATCH_SERVER_EXTERNAL_URL   = https://auth.${CUSTOM_DNS}
+env.LATCH_SERVER_COOKIE_DOMAIN  = ${CUSTOM_DNS}
+env.LATCH_BOOTSTRAP_ADMIN_EMAIL = admin@${CUSTOM_DNS}
+env.LATCH_LOG_LEVEL             = info
+secret.master_key  = latchkey_master_key||Master key for secrets-at-rest encryption (any random string, 32+ chars)
+secret.bootstrap   = latchkey_bootstrap_password||Initial admin password for Latchkey
 ```
-**Caddy:** define the `(latchkey-auth)` snippet (see [forward-auth](07-protocols/forward-auth.md)) where `(authentik-auth)` is defined today. Then each gated service changes its label to `caddy.import: latchkey-auth`.
+`make secrets` generates the three secret files with `gen_password`. Latchkey accepts any random string of 32 characters or more as the master key, so no special format is needed. `make db-init` (or the manual `CREATE USER` / `CREATE DATABASE … OWNER` step from `docs/authentik.md` on an existing cluster) creates `latchkey_db`, owned by `latchkey_user`. The schema is created by Latchkey itself at startup.
+
+**Every container loads the shared `services.env`.** Latchkey reads only `LATCH_*` variables, so the other services' variables are ignored. In the other direction, `LATCH_*` names don't collide with anything.
+
+### 2. `docker-compose.yml`
+```yaml
+secrets:
+  latchkey_db_password:
+    file: ./secrets/latchkey_db_password
+  latchkey_master_key:
+    file: ./secrets/latchkey_master_key
+  latchkey_bootstrap_password:
+    file: ./secrets/latchkey_bootstrap_password
+
+services:
+  latchkey:
+    <<: *default-service            # restart, .env + services.env, logging, 1g/1cpu, no-new-privileges
+    image: ghcr.io/sachin-acharya-projects/latchkey:${LATCHKEY_TAG:-0.1.0}
+    container_name: latchkey
+    read_only: true
+    user: "65532:65532"
+    cap_drop: [ALL]
+    environment:
+      LATCH_DATABASE_HOST: postgres
+      LATCH_DATABASE_PASSWORD_FILE: /run/secrets/latchkey_db_password
+      LATCH_SECURITY_MASTER_KEY_FILE: /run/secrets/latchkey_master_key
+      LATCH_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/latchkey_bootstrap_password
+      LATCH_BOOTSTRAP_GITOPS_FILE: /config/latchkey.yaml   # optional
+    secrets: [latchkey_db_password, latchkey_master_key, latchkey_bootstrap_password]
+    volumes:
+      - ./latchkey/latchkey.yaml:/config/latchkey.yaml:ro  # optional GitOps state
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [proxy_net, auth_net, db_net]
+    labels:
+      caddy: auth.${CUSTOM_DNS}
+      caddy.reverse_proxy: "{{upstreams 9000}}"
+    healthcheck:
+      <<: *health-default
+      test: ["CMD", "/latch", "health"]   # the image has no shell; `latch health` checks /ready
+      start_period: 15s
+```
+Notes:
+- **No Redis and no worker container**, unlike Authentik's three containers (server, worker, redis).
+- The default trusted proxies are `10.0.0.0/8 172.16.0.0/12 192.168.0.0/16`, the same as `AUTHENTIK_TRUSTED_PROXIES` today. Override them with `LATCH_SERVER_TRUSTED_PROXIES`.
+- `mem_limit: 1g` from the default anchor is plenty; the target is to idle at 64 MB or less.
+- During migration both systems run side by side. Latchkey then uses `auth2.${CUSTOM_DNS}` until it takes over `auth.${CUSTOM_DNS}`.
+
+### 3. Caddy snippet (labels on the `caddy` service, next to `caddy_0: (authentik-auth)`)
+```yaml
+      # Latchkey forward-auth gate. Services opt in with `caddy.import: latchkey-auth`.
+      caddy_1: (latchkey-auth)
+      caddy_1.forward_auth: http://latchkey:9000
+      caddy_1.forward_auth.uri: /fwd/verify
+      caddy_1.forward_auth.copy_headers: Remote-User Remote-User-Id Remote-Email Remote-Name Remote-Groups Remote-Roles
+```
+Unlike Authentik, no `/outpost.goauthentik.io/*` route is needed, because login happens on `auth.${CUSTOM_DNS}` itself. Services move over by changing `caddy.import: authentik-auth` to `caddy.import: latchkey-auth`. That includes the Vaultwarden-style `caddy.handle_0.import` for path-scoped gating.
+
+> **Security check for P1:** Latchkey always sets every identity header on a `200` response. The P1 integration test must confirm that a client-supplied `Remote-User` never reaches an upstream, using the Caddy version pinned in server-configs.
+
+### 4. Backups and restore
+- `latchkey_db` sits on the shared Postgres, so the existing nightly dump covers it. No `backup.volumes` entry is needed, because Latchkey keeps no state on disk.
+- `secrets/latchkey_master_key` **must** be backed up with the other secrets. Without it, encrypted client secrets and keys can't be recovered.
 
 **Docker discovery (optional):** read-only access through a `docker-socket-proxy` (containers:read). The label `latchkey.blueprint: jellyfin` on a container makes it show up as a suggested app.
 
@@ -61,7 +115,7 @@ secret.bootstrap   = latchkey_bootstrap_password||Initial admin password
 Rollback: revert the label commit. Authentik keeps running until stage 4.
 
 ## Backups and disaster recovery
-- **DB:** the existing nightly Postgres dump (server-configs already dumps every DB on the shared Postgres).
+- **DB:** covered by the existing nightly Postgres dump (see above).
 - **Master key:** it lives in `secrets/`, which is already part of the backup flow. **Without it, encrypted secrets can't be recovered.** Document an offline copy (the vaultwarden entry).
 - **Restore test:** restore the DB and the master key, then run `latch audit verify` and `latch migrate status`.
 - **Lost admin:** `docker exec latchkey /latch admin reset sachin`.
