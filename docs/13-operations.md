@@ -104,7 +104,7 @@ The console is same-origin with the API (`auth.${CUSTOM_DNS}/console/` and `auth
 ```
 Unlike Authentik, no `/outpost.goauthentik.io/*` route is needed, because login happens on `auth.${CUSTOM_DNS}` itself. Services move over by changing `caddy.import: authentik-auth` to `caddy.import: latchkey-auth`. That includes the Vaultwarden-style `caddy.handle_0.import` for path-scoped gating.
 
-> **Security check for P1:** Latchkey always sets every identity header on a `200` response. The P1 integration test must confirm that a client-supplied `Remote-User` never reaches an upstream, using the Caddy version pinned in server-configs.
+> **Security check: verified 2026-12-05 with Caddy 2.11.** Latchkey always sets every identity header on a `200`. A client-supplied `Remote-User: admin` (or `Remote-Email`, even when Latchkey's value is empty) never reached the upstream. Re-run this check when upgrading Caddy.
 
 ### 4. Backups and restore
 - `latchkey_db` sits on the shared Postgres, so the existing nightly dump covers it. No `backup.volumes` entry is needed, because Latchkey keeps no state on disk.

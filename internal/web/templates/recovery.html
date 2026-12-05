@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>New recovery codes</h1>
+<p class="sub">Creating new codes makes your old ones stop working.</p>
+<form method="post" action="/account/recovery">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Create new codes</button>
+</form>
+<a class="btn secondary" href="/account">Back</a>
+{{end}}

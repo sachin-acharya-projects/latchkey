@@ -143,3 +143,12 @@ func (r *ZoneResolver) Resolve(ip netip.Addr) []string {
 	}
 	return out
 }
+
+// Slugs lists the configured zone slugs.
+func (r *ZoneResolver) Slugs() []string {
+	out := make([]string, 0, len(r.zones))
+	for _, z := range r.zones {
+		out = append(out, z.slug)
+	}
+	return out
+}

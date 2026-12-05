@@ -139,3 +139,36 @@ func (d *Decider) Decide(ctx context.Context, principal, action, resource string
 func (d *Decider) DecideUser(ctx context.Context, userID, action, resource string, c authz.Context) (authz.Decision, error) {
 	return d.Decide(ctx, "user:"+userID, action, resource, c)
 }
+
+// RolesFor returns the app roles a principal fully holds in context c
+// (used for Remote-Groups/claims and to detect administrators).
+func (d *Decider) RolesFor(ctx context.Context, principal, appSlug string, c authz.Context) ([]string, error) {
+	app, err := d.svc.GetApp(ctx, appSlug)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.svc.AppRoles(ctx, app.ID)
+	if err != nil {
+		return nil, err
+	}
+	info, err := d.subject(ctx, principal)
+	if err != nil || !info.active {
+		return nil, err
+	}
+	typ, id, _ := strings.Cut(principal, ":")
+	if c.Zones == nil && c.IP.IsValid() {
+		c.Zones = d.zones.Load().Resolve(c.IP)
+	}
+	return d.engine.RolesFor(authz.Subject{Type: typ, ID: id, Groups: info.groups}, appSlug, access.RolesOf(rows), c), nil
+}
+
+// IsAdmin reports whether the user holds any role on Latchkey's own app.
+// Such users must use MFA (ADR-0016).
+func (d *Decider) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	now := time.Now()
+	// Best case (every zone, strongest sign-in): anyone who could ever act
+	// as an admin counts as one.
+	roles, err := d.RolesFor(ctx, "user:"+userID, AdminApp, authz.Context{Authenticated: true, AMR: []string{"pwd", "otp", "mfa", "swk"},
+		ACR: "gold", AuthTime: now, Now: now, Zones: append(d.zones.Load().Slugs(), ZoneInternet)})
+	return len(roles) > 0, err
+}

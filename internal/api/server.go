@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/sachin-acharya-projects/latchkey/internal/authz"
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
+	"github.com/sachin-acharya-projects/latchkey/internal/httpx"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 )
 
@@ -28,8 +28,9 @@ import (
 type Server struct {
 	svc     *core.Service
 	dec     *core.Decider
+	auth    *core.Auth // optional; enables password endpoints
 	log     *slog.Logger
-	trusted []netip.Prefix
+	proxies *httpx.Proxies
 	mux     *http.ServeMux
 	routes  []string // "METHOD /path", for the OpenAPI coverage test
 }
@@ -37,17 +38,17 @@ type Server struct {
 // New builds the API. trustedProxies are CIDRs whose X-Forwarded-For is
 // believed (Caddy on the Docker network).
 func New(svc *core.Service, dec *core.Decider, log *slog.Logger, trustedProxies []string) (*Server, error) {
-	s := &Server{svc: svc, dec: dec, log: log, mux: http.NewServeMux()}
-	for _, c := range trustedProxies {
-		p, err := netip.ParsePrefix(c)
-		if err != nil {
-			return nil, fmt.Errorf("trusted proxy %q: %w", c, err)
-		}
-		s.trusted = append(s.trusted, p)
+	proxies, err := httpx.NewProxies(trustedProxies)
+	if err != nil {
+		return nil, err
 	}
+	s := &Server{svc: svc, dec: dec, log: log, mux: http.NewServeMux(), proxies: proxies}
 	s.register()
 	return s, nil
 }
+
+// WithAuth enables endpoints that need the authentication service.
+func (s *Server) WithAuth(a *core.Auth) *Server { s.auth = a; return s }
 
 // Handler returns the API with its middleware.
 func (s *Server) Handler() http.Handler { return s.recoverer(s.requestMeta(s.mux)) }
@@ -93,45 +94,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 	})
 }
 
-// clientIP returns the caller's address. X-Forwarded-For is only believed
-// when the direct peer is a trusted proxy; the right-most address that is
-// not itself a trusted proxy is the client.
-func (s *Server) clientIP(r *http.Request) netip.Addr {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	peer, err := netip.ParseAddr(host)
-	if err != nil {
-		return netip.Addr{}
-	}
-	peer = peer.Unmap()
-	if !s.isTrusted(peer) {
-		return peer
-	}
-	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-	for i := len(hops) - 1; i >= 0; i-- {
-		a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
-		if err != nil {
-			break
-		}
-		a = a.Unmap()
-		if !s.isTrusted(a) {
-			return a
-		}
-		peer = a
-	}
-	return peer
-}
-
-func (s *Server) isTrusted(a netip.Addr) bool {
-	for _, p := range s.trusted {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
+func (s *Server) clientIP(r *http.Request) netip.Addr { return s.proxies.ClientIP(r) }
 
 // handle registers an authenticated route.
 func (s *Server) handle(pattern string, h func(w http.ResponseWriter, r *http.Request)) {

@@ -1,0 +1,21 @@
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2430;--muted:#5d6878;--line:#dde2e8;--accent:#2f6fde;--accent-fg:#fff;--bad:#b42318;--bad-bg:#fdecea;--ok:#13795b;--ok-bg:#e7f6ef}
+@media (prefers-color-scheme:dark){:root{--bg:#11151b;--card:#1a2029;--fg:#e6eaf0;--muted:#9aa6b6;--line:#2c3440;--accent:#6b9bff;--accent-fg:#0b1020;--bad:#ff8a80;--bad-bg:#3a1714;--ok:#6fd3a8;--ok-bg:#12322a}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px}
+main{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px}
+h1{font-size:1.3rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:.95rem}
+label{display:block;font-size:.9rem;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=password]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--fg);font-size:1rem}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.check{display:flex;gap:8px;align-items:center;margin:14px 0;font-weight:400}
+button,.btn{display:block;width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-size:1rem;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
+button.secondary,.btn.secondary{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.msg{padding:10px 12px;border-radius:8px;margin:0 0 14px;font-size:.92rem}
+.msg.bad{background:var(--bad-bg);color:var(--bad)}.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.qr{display:block;margin:12px auto;width:200px;height:200px;image-rendering:pixelated;background:#fff;padding:8px;border-radius:8px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92rem;word-break:break-all}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;border:1px dashed var(--line);border-radius:8px;margin:12px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 8px}dt{color:var(--muted)}dd{margin:0}
+.links a{display:block;padding:10px 0;border-top:1px solid var(--line);color:var(--accent);text-decoration:none}
+footer{margin-top:18px;color:var(--muted);font-size:.8rem;text-align:center}

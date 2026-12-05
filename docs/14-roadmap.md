@@ -32,9 +32,11 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 **Tasks**
 - [ ] Login pipeline: identify, password, TOTP, passkey, recovery codes, sessions, step-up.
   - [x] *(2026-12-05)* Core authentication: argon2id passwords (64 MiB, at most 4 hashed at once, transparent rehash), NIST-style password policy (a short common-password list for now; TODO: embed the larger breached list), RFC 6238 TOTP with replay protection, 10 single-use recovery codes, throttling per IP+account (hard), per account (soft, at most 60 s, so the owner can't be locked out) and per IP, the same response and timing for unknown users, sessions (7 d absolute / 24 h idle, 30 d with "remember me"), step-up, "sign out everywhere", and revoking all sessions on an admin password reset.
-  - [ ] Login web flow (pages, flow cookie, CSRF), passkeys (WebAuthn), step-up redirects.
+  - [x] *(2026-12-05)* Login web flow: server-rendered pages with no JavaScript and a strict CSP, an encrypted 10-minute flow cookie, double-submit CSRF plus an Origin check, safe redirects (auth host or registered app hosts only), the TOTP step, **admins forced to enroll MFA before getting a session**, recovery codes shown once, step-up re-authentication, sign out, and an account page (password, MFA, recovery codes, sign out everywhere). Admin password setting via API (`PUT /users/{id}/password`), CLI (`users set-password`) and `admin create-owner`.
+  - [ ] Passkeys (WebAuthn).
 - [ ] Login web app (SvelteKit, always on) and account self-service (basic).
-- [ ] Forward-auth endpoint with headers, token mode, the Caddy snippet, and the friendly 403/404 pages.
+- [x] Forward-auth endpoint *(2026-12-05)*: app resolved by host, a 302 to sign-in for browsers and 401 for others, a step-up redirect, friendly 403/404 pages with CLI hints, and identity headers (`Remote-User/-Id/-Email/-Name/-Groups/-Roles`, always all set). **Verified behind real Caddy 2.11** with the documented snippet: forged `Remote-*` headers never reach the app, including when Latchkey's value is empty.
+- [ ] Forward-auth token mode (bearer API keys for non-browser clients).
 - [ ] **Route rules** (`session`/`latchkey_token`/`app_native`/`public`) with the `upstream_introspect`, `passthrough` and app-password verifiers, plus the "Blocked clients" diagnostics.
 - [ ] OIDC provider (zitadel/oidc): auth code with PKCE, refresh rotation, client credentials, introspection, revocation, logout, keyring rotation.
 - [ ] Console MVP as a **separate static container** (ADR-0005 amendment 2): Home, People, Apps (manual create), the Access matrix, the Explain page.

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -20,8 +21,11 @@ import (
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
 	lkcrypto "github.com/sachin-acharya-projects/latchkey/internal/crypto"
 	"github.com/sachin-acharya-projects/latchkey/internal/events"
+	"github.com/sachin-acharya-projects/latchkey/internal/fwdauth"
+	"github.com/sachin-acharya-projects/latchkey/internal/httpx"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 	"github.com/sachin-acharya-projects/latchkey/internal/version"
+	"github.com/sachin-acharya-projects/latchkey/internal/web"
 )
 
 func newLogger(c config.Log) *slog.Logger {
@@ -106,9 +110,33 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	auth := core.NewAuth(st, svc, box, core.AuthConfig{})
+	apiSrv.WithAuth(auth)
+	if cfg.Server.ExternalURL == "" {
+		return errors.New("server.external_url is not set (LATCH_SERVER_EXTERNAL_URL), e.g. https://auth.example.com — sign-in redirects need it")
+	}
+	extURL, err := url.Parse(cfg.Server.ExternalURL)
+	if err != nil {
+		return err
+	}
+	proxies, err := httpx.NewProxies(cfg.Server.TrustedProxies)
+	if err != nil {
+		return err
+	}
+	flowKey, err := lkcrypto.Derive(master, lkcrypto.PurposeFlow)
+	if err != nil {
+		return err
+	}
+	pages, err := web.New(web.Config{ExternalURL: extURL, CookieDomain: cfg.Server.CookieDomain}, svc, auth, dec, flowKey, proxies, log)
+	if err != nil {
+		return err
+	}
+	fwd := fwdauth.New(svc, auth, dec, proxies, extURL, log)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", apiSrv.Handler())
+	mux.Handle("GET /fwd/verify", fwd)
+	mux.Handle("/", pages.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
 		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)

@@ -15,7 +15,7 @@ Everyday (talks to a server; run "latch login" first):
   latch grant WHO APP ROLE...      give access   (WHO: username, group:SLUG, sa:SLUG)
                                    -zone lan -for 7d -mfa -deny -dry-run
   latch explain WHO APP            why WHO can or cannot use APP (-ip, -action)
-  latch users     list | get | add | set | disable | lock | enable | delete
+  latch users     list | get | add | set | set-password | disable | lock | enable | delete
   latch groups    list | add | delete | add-member | remove-member
   latch apps      list | get | add | hosts | role | delete
   latch zones     list | add | set

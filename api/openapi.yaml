@@ -190,6 +190,9 @@ paths:
   /users/{id}/status:
     parameters: [{ $ref: "#/components/parameters/id" }]
     put: { summary: "Set status: active, disabled or locked (with reason)", x-action: latchkey:users.status, responses: { "200": { description: OK } } }
+  /users/{id}/password:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put: { summary: "Set a user's password {password}; ends their sessions unless you set your own", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
   /users/{id}/groups:
     parameters: [{ $ref: "#/components/parameters/id" }]
     get: { summary: Effective groups (direct and parent), x-action: latchkey:users.read, responses: { "200": { description: OK } } }

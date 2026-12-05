@@ -15,6 +15,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
 )
 
@@ -371,6 +372,24 @@ func cmdUsers(args []string) error {
 			}
 			return done("Updated user %s", pos[0])
 		})
+	case "set-password", "passwd":
+		fs := flag.NewFlagSet("users set-password", flag.ContinueOnError)
+		file := fs.String("password-file", "", "read the password from this file instead of a prompt")
+		usageFor(fs, "users set-password USER [-password-file FILE]")
+		pos, err := parseFlags(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		pw, err := readSecret(*file, "New password for "+pos[0]+": ")
+		if err != nil {
+			return err
+		}
+		return withUser(c, pos, func(id string) error {
+			if err := c.do("PUT", "/users/"+id+"/password", nil, map[string]any{"password": pw}, nil); err != nil {
+				return err
+			}
+			return done("Password set for %s (their other sessions were signed out)", pos[0])
+		})
 	case "disable", "lock", "enable":
 		fs := flag.NewFlagSet("users "+sub, flag.ContinueOnError)
 		reason := fs.String("reason", "", "why (recorded in the audit log)")
@@ -404,7 +423,7 @@ func cmdUsers(args []string) error {
 			return done("Deleted user %s", pos[0])
 		})
 	}
-	return unknownSub("users", sub, "list, get, add, set, disable, lock, enable, delete")
+	return unknownSub("users", sub, "list, get, add, set, set-password, disable, lock, enable, delete")
 }
 
 func inGroups(g []string) string {
@@ -1080,4 +1099,27 @@ func remoteExplain(subject, action, resource, ip string) error {
 	}
 	_, err = fmt.Fprint(out, d["explanation"])
 	return err
+}
+
+// readSecret reads a secret from a file, or from the terminal without echo
+// when stdin is a terminal (plain line read otherwise, e.g. piped input).
+func readSecret(file, prompt string) (string, error) {
+	if file != "" {
+		b, err := os.ReadFile(file) //nolint:gosec // user-chosen file
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimRight(string(b), "\r\n"), nil
+	}
+	fmt.Fprint(os.Stderr, prompt)
+	if term.IsTerminal(int(os.Stdin.Fd())) { //nolint:gosec // fd fits in int
+		b, err := term.ReadPassword(int(os.Stdin.Fd())) //nolint:gosec // fd fits in int
+		fmt.Fprintln(os.Stderr)
+		return string(b), err
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
 }

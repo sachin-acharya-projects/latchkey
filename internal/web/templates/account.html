@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>{{.User.DisplayName}}</h1>
+<p class="sub">Signed in as <strong>{{.User.Username}}</strong></p>
+<dl>
+<dt>Email</dt><dd>{{if .User.Email}}{{.User.Email}}{{else}}—{{end}}</dd>
+<dt>Two-step</dt><dd>{{if .HasMFA}}On{{else}}Off{{end}}</dd>
+<dt>Sessions</dt><dd>{{.Sessions}} active</dd>
+</dl>
+<nav class="links">
+{{if not .HasMFA}}<a href="/account/mfa">Set up two-step verification</a>{{end}}
+<a href="/account/password">Change password</a>
+{{if .HasMFA}}<a href="/account/recovery">New recovery codes</a>{{end}}
+</nav>
+<form method="post" action="/account/signout-everywhere"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="secondary" type="submit">Sign out of all other sessions</button></form>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="secondary" type="submit">Sign out</button></form>
+{{end}}

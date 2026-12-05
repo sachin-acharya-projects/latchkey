@@ -107,6 +107,21 @@ func (s *Server) register() {
 		u, err := s.svc.SetUserStatus(r.Context(), s.actor(r), id, in.Status, in.Reason)
 		s.reply(w, r, 200, toUser(u), err)
 	})
+	s.handle("PUT "+v1+"/users/{id}/password", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		var in struct {
+			Password string `json:"password"`
+		}
+		if !s.allow(w, r, act+"users.write", res("users", id)) || !s.body(w, r, &in) {
+			return
+		}
+		if s.auth == nil {
+			problem(w, http.StatusNotImplemented, "Not available", "Password management is not enabled on this server.", nil)
+			return
+		}
+		// An admin-set password ends the user's sessions; setting your own keeps them.
+		s.noContent(w, r, s.auth.SetPassword(r.Context(), s.actor(r), id, in.Password, "user:"+id != meta(r).principal))
+	})
 	s.handle("GET "+v1+"/users/{id}/groups", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !s.allow(w, r, act+"users.read", res("users", id)) {

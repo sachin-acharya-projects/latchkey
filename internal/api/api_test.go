@@ -196,11 +196,7 @@ func TestAPI(t *testing.T) {
 }
 
 func TestClientIPOnlyTrustsProxies(t *testing.T) {
-	s := &Server{}
-	for _, c := range []string{"172.16.0.0/12"} {
-		s2, _ := New(nil, nil, nil, []string{c})
-		s.trusted = s2.trusted
-	}
+	s, _ := New(nil, nil, nil, []string{"172.16.0.0/12"})
 	cases := []struct{ remote, xff, want string }{
 		{"203.0.113.5:1234", "1.2.3.4", "203.0.113.5"},              // untrusted peer: header ignored
 		{"172.18.0.3:1234", "100.64.0.9", "100.64.0.9"},             // Caddy on the docker network

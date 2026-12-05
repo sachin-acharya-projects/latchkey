@@ -1,0 +1,10 @@
+{{define "layout"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>{{.Title}} · Latchkey</title>
+<link rel="stylesheet" href="/static/style.css"></head>
+<body><main>
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="msg ok" role="status">{{.Notice}}</p>{{end}}
+{{template "content" .}}
+<footer>Latchkey</footer>
+</main></body></html>{{end}}

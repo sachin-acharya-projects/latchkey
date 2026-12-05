@@ -529,3 +529,8 @@ func (a *Auth) SignOutEverywhere(ctx context.Context, actor Actor, userID, keepI
 		})
 	return n, err
 }
+
+// Sessions lists a user's live sessions.
+func (a *Auth) Sessions(ctx context.Context, userID string) ([]store.Session, error) {
+	return a.st.Q().ListSessions(ctx, userID)
+}
