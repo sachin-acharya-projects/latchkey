@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -65,6 +66,10 @@ func cmdServe(args []string) error {
 	dsn, err := cfg.Database.ConnString(nil)
 	if err != nil {
 		return err
+	}
+	if cfg.Database.IsFallback() {
+		log.Warn("no database configured; using the built-in SQLite database (set LATCH_DATABASE_* for Postgres)",
+			"path", strings.TrimPrefix(dsn, "sqlite://"))
 	}
 	st, err := openWithRetry(ctx, log, dsn)
 	if err != nil {
@@ -130,7 +135,7 @@ func cmdServe(args []string) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("latchkey started", "version", version.Version, "listen", cfg.Server.HTTPListen, "db", st.Dialect(),
-		"dashboard", cfg.Features.Dashboard, "ldap", cfg.Features.LDAP)
+		"ldap", cfg.Features.LDAP)
 
 	select {
 	case err := <-errc:

@@ -36,7 +36,8 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - [ ] Forward-auth endpoint with headers, token mode, the Caddy snippet, and the friendly 403/404 pages.
 - [ ] **Route rules** (`session`/`latchkey_token`/`app_native`/`public`) with the `upstream_introspect`, `passthrough` and app-password verifiers, plus the "Blocked clients" diagnostics.
 - [ ] OIDC provider (zitadel/oidc): auth code with PKCE, refresh rotation, client credentials, introspection, revocation, logout, keyring rotation.
-- [ ] Dashboard MVP: Home, People, Apps (manual create), the Access matrix, the Explain page.
+- [ ] Console MVP as a **separate static container** (ADR-0005 amendment 2): Home, People, Apps (manual create), the Access matrix, the Explain page.
+- [ ] **Admins must use MFA** (ADR-0016): interactive access to `latchkey:*` requires MFA and the login flow forces enrollment. A guardrail shipped by default.
 - [ ] Throttling and lockout, CSRF, security headers.
 - [ ] Prometheus metrics and health endpoints.
 - [ ] Docker image and compose example.
@@ -54,8 +55,8 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - [ ] **Per-app identity:** templates, overrides, skeleton uniqueness, reservations, tombstones, rename rules, the self-service rename UI.
 - [ ] App access rules (zones, MFA, passkey for admins) and grant expiry.
 - [ ] YAML `plan`/`apply`/`export`, managed-by locks and the drift view.
-- [ ] Docker discovery.
-- [ ] Authentik importer.
+- [ ] Docker label discovery: a **firm requirement** (ADR-0016), read-only through a socket proxy.
+- [ ] SMTP email transport (moved earlier: the owner will configure SMTP): invites, self-service recovery, security alerts.
 - [ ] Delegated admin (scoped `latchkey:*` policies), API keys and service-account UI.
 - [ ] Device authorization grant.
 
@@ -100,7 +101,7 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - Two nodes behind Caddy pass the integration suite.
 
 ## P6: Ecosystem and advanced (ongoing)
-Upstream federation (OIDC, SAML, social) and external LDAP/AD as a user source · CEL conditions and claim mappers · PAR, DPoP, RAR, dynamic client registration · mTLS and client-certificate posture · ACL export to Headscale/Tailscale · Terraform/OpenTofu provider · GraphQL read layer (if the admin panel needs it) · realm UI (multi-tenant) · i18n.
+Upstream federation (OIDC, SAML, social), **account linking only** (ADR-0016), and external LDAP/AD as a user source · Authentik/Keycloak importers (moved from P2) · RADIUS server (optional module: per-user Wi-Fi/VPN) · CAS (optional) · CEL conditions and claim mappers · PAR, DPoP, RAR, dynamic client registration · mTLS and client-certificate posture · ACL export to Headscale/Tailscale · Terraform/OpenTofu provider · GraphQL read layer (if the admin panel needs it) · realm UI (multi-tenant) · i18n.
 
 ## Cross-cutting definition of done (every phase)
 - The OpenAPI spec is updated and linted.

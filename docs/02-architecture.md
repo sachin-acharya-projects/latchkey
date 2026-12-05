@@ -102,7 +102,7 @@ An AuthnRequest goes to `/saml/<app>/sso`. The login pipeline and `Decide` run, 
 Domain events (user.updated, grant.created, …) go to the outbox. The SCIM worker computes the desired state per App, as the set of granted users with their AppIdentity, and runs `PUT`/`PATCH`/`DELETE` (deactivate) against the app's SCIM endpoint. Each object's sync status is stored.
 
 ## Runtime and configuration
-- **Static config** comes from `latchkey.toml` or from env vars `LATCH_*`: listeners, DSN, external URL, cookie domain, trusted proxies, master key file, feature toggles (`ldap.enabled`, `scim.enabled`, `saml.enabled`, `ui.dashboard`).
+- **Static config** comes from `latchkey.toml` or from env vars `LATCH_*`: listeners, DSN, external URL, cookie domain, trusted proxies, master key file, feature toggles (`features.ldap`, `features.scim`, `features.saml`, `features.docker_discovery`). The admin console is a separate container (ADR-0005 amendment 2).
 - **Dynamic config** (apps, users, policies) lives in the DB and is managed through the API, the UI or GitOps.
 - **Ports:** `9000` HTTP (behind Caddy) and `3389`/`636` LDAP (optional), plus `9100` metrics (optional, internal only).
 - **Concurrency:** the HTTP server and LDAP server run as goroutines. Workers are goroutines too, and `singleflight` coordinates cache fills.

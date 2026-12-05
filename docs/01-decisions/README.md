@@ -18,4 +18,5 @@ The format is Context → Decision → Consequences. The status is one of Propos
 | 0012 | [Naming](ADR-0012-naming.md) | Accepted |
 | 0013 | [Transactional outbox for side effects](ADR-0013-outbox.md) | Accepted |
 | 0014 | [Fixed login pipeline instead of flow designer](ADR-0014-fixed-login-pipeline.md) | Accepted |
+| 0016 | [Product scope decisions (owner answers)](ADR-0016-product-scope-decisions.md) | Accepted |
 | 0015 | [Route rules for non-browser clients](ADR-0015-route-rules.md) | Accepted |

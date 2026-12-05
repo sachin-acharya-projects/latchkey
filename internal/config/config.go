@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -52,6 +53,10 @@ type Database struct {
 	Password     string `toml:"password" env:"LATCH_DATABASE_PASSWORD"`
 	PasswordFile string `toml:"password_file" env:"LATCH_DATABASE_PASSWORD_FILE"`
 	SSLMode      string `toml:"sslmode" env:"LATCH_DATABASE_SSLMODE"`
+	// DataDir holds the SQLite database used when no database is
+	// configured at all (default "data"; the container image uses
+	// /var/lib/latchkey, which should be a volume).
+	DataDir string `toml:"data_dir" env:"LATCH_DATA_DIR"`
 }
 
 // Security settings.
@@ -61,7 +66,6 @@ type Security struct {
 
 // Features toggles optional subsystems; disabled ones start no listener.
 type Features struct {
-	Dashboard       bool `toml:"dashboard" env:"LATCH_FEATURES_DASHBOARD"`
 	LDAP            bool `toml:"ldap" env:"LATCH_FEATURES_LDAP"`
 	SAML            bool `toml:"saml" env:"LATCH_FEATURES_SAML"`
 	SCIM            bool `toml:"scim" env:"LATCH_FEATURES_SCIM"`
@@ -92,8 +96,7 @@ func Defaults() Config {
 			HTTPListen:     ":9000",
 			TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
 		},
-		Database:  Database{Port: 5432, SSLMode: "disable"},
-		Features:  Features{Dashboard: true},
+		Database:  Database{Port: 5432, SSLMode: "disable", DataDir: "data"},
 		Log:       Log{Level: "info", Format: "json"},
 		Bootstrap: Bootstrap{GitOpsMode: "apply"},
 	}
@@ -212,8 +215,11 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// ErrNoDatabase means no database settings were given at all.
-var ErrNoDatabase = errors.New("no database configured: set LATCH_DATABASE_HOST/NAME/USER/PASSWORD_FILE, LATCH_DATABASE_DSN, or pass -db")
+// IsFallback reports whether no database is configured, so the built-in
+// SQLite database in DataDir is used.
+func (d Database) IsFallback() bool {
+	return d.DSN == "" && d.DSNFile == "" && d.Host == "" && d.Name == ""
+}
 
 // ConnString returns the connection string, reading secret files as needed.
 func (d Database) ConnString(readFile func(string) ([]byte, error)) (string, error) {
@@ -229,8 +235,8 @@ func (d Database) ConnString(readFile func(string) ([]byte, error)) (string, err
 			return "", fmt.Errorf("database.dsn_file: %w", err)
 		}
 		return strings.TrimSpace(string(b)), nil
-	case d.Host == "" && d.Name == "":
-		return "", ErrNoDatabase
+	case d.IsFallback():
+		return "sqlite://" + filepath.Join(d.DataDir, "latchkey.db"), nil
 	}
 	if d.Host == "" || d.Name == "" || d.User == "" {
 		return "", errors.New("database: host, name and user are all required")

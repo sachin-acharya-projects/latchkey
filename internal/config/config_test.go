@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,9 +50,14 @@ func TestDSNVariants(t *testing.T) {
 	if d, _ := c.Database.ConnString(files(map[string]string{"/s/dsn": "postgres://x\n"})); d != "postgres://x" {
 		t.Fatal(d)
 	}
+	// Nothing configured: fall back to SQLite in the data directory.
 	c, _ = Load("", env(nil))
-	if _, err := c.Database.ConnString(nil); !errors.Is(err, ErrNoDatabase) {
-		t.Fatal(err)
+	if d, _ := c.Database.ConnString(nil); d != "sqlite://data/latchkey.db" || !c.Database.IsFallback() {
+		t.Fatal(d)
+	}
+	c, _ = Load("", env(map[string]string{"LATCH_DATA_DIR": "/var/lib/latchkey"}))
+	if d, _ := c.Database.ConnString(nil); d != "sqlite:///var/lib/latchkey/latchkey.db" {
+		t.Fatal(d)
 	}
 	if _, err := Load("", env(map[string]string{"LATCH_DATABASE_DSN": "x", "LATCH_DATABASE_HOST": "y"})); err == nil {
 		t.Fatal("dsn and host together should be rejected")
@@ -72,11 +76,11 @@ ldap = true
 [log]
 level = "debug"
 `), 0o600)
-	c, err := Load(p, env(map[string]string{"LATCH_LOG_LEVEL": "warn", "LATCH_SERVER_TRUSTED_PROXIES": "172.18.0.0/16, 10.0.0.0/8", "LATCH_FEATURES_DASHBOARD": "false"}))
+	c, err := Load(p, env(map[string]string{"LATCH_LOG_LEVEL": "warn", "LATCH_SERVER_TRUSTED_PROXIES": "172.18.0.0/16, 10.0.0.0/8"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Log.Level != "warn" || !c.Features.LDAP || c.Features.Dashboard || len(c.Server.TrustedProxies) != 2 || c.Server.HTTPListen != ":9000" {
+	if c.Log.Level != "warn" || !c.Features.LDAP || len(c.Server.TrustedProxies) != 2 || c.Server.HTTPListen != ":9000" {
 		t.Fatalf("%+v", c)
 	}
 	_ = os.WriteFile(p, []byte("[server]\nexternal_ulr = \"typo\"\n"), 0o600)

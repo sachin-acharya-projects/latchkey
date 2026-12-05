@@ -13,6 +13,9 @@ Pain points seen in practice:
 - **No answer to "why".** Nothing explains why a user can or can't reach a service.
 - **One username everywhere.** Apps can't receive a per-app username.
 
+## Audience
+The owner's homelab first: family, friends and guests, protected against anyone who reaches the domain. Latchkey will likely be open-sourced, so it must also make sense for whoever installs it. Defaults and docs stay general, with the homelab as the reference deployment. Latchkey is the **authoritative source of every identity** (ADR-0016).
+
 ## Vision
 > A single, lightweight identity and access system for everything self-hosted. Adding a service and deciding who can use it should take under a minute. The same engine should scale up to AWS-IAM-style policies when needed.
 

@@ -18,12 +18,13 @@ user          = "latchkey_user"                 # LATCH_DATABASE_USER, from serv
 password_file = "/run/secrets/latchkey_db_password"
 sslmode       = "disable"                       # internal Docker network
 # …or a full DSN: dsn = "sqlite:///data/latchkey.db" / dsn_file = "/run/secrets/…"
+# …or nothing at all: Latchkey then uses SQLite at <data_dir>/latchkey.db
+data_dir      = "/var/lib/latchkey"               # LATCH_DATA_DIR; the image default (a volume)
 
 [security]
 master_key_file = "/run/secrets/latchkey_master_key"
 
 [features]
-dashboard = true
 ldap      = false
 saml      = false
 scim      = false

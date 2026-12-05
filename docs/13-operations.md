@@ -78,6 +78,22 @@ Notes:
 - `mem_limit: 1g` from the default anchor is plenty; the target is to idle at 64 MB or less.
 - During migration both systems run side by side. Latchkey then uses `auth2.${CUSTOM_DNS}` until it takes over `auth.${CUSTOM_DNS}`.
 
+### 2b. Optional admin console (separate container)
+```yaml
+  latchkey-console:
+    <<: *default-service
+    image: ghcr.io/sachin-acharya-projects/latchkey-console:${LATCHKEY_TAG:-0.1.0}
+    read_only: true
+    networks: [proxy_net]
+    labels:
+      caddy: auth.${CUSTOM_DNS}
+      caddy.handle_path: /console/*
+      caddy.handle_path.reverse_proxy: "{{upstreams 8080}}"
+```
+The console is same-origin with the API (`auth.${CUSTOM_DNS}/console/` and `auth.${CUSTOM_DNS}/api/`), so no CORS is needed. Delete this service once the external admin panel takes over; nothing else changes.
+
+**Without Postgres:** omit every `LATCH_DATABASE_*` variable and mount a volume at `/var/lib/latchkey`. Latchkey then uses SQLite there and says so in its log.
+
 ### 3. Caddy snippet (labels on the `caddy` service, next to `caddy_0: (authentik-auth)`)
 ```yaml
       # Latchkey forward-auth gate. Services opt in with `caddy.import: latchkey-auth`.

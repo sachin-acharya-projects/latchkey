@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -76,6 +78,11 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		dialect = SQLite
 		path := strings.TrimPrefix(dsn, "sqlite://")
 		pragmas := "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+		if path != ":memory:" {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				return nil, fmt.Errorf("create database directory: %w", err)
+			}
+		}
 		if path == ":memory:" {
 			db, err = sql.Open("sqlite", "file::memory:?"+pragmas+"&_time_format=sqlite")
 		} else {

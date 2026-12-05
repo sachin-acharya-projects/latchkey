@@ -23,5 +23,9 @@
 - A revoked grant fails the next refresh or forward-auth check within the cache TTL (30 s or less).
 - Admin API: a delegated admin scoped to `family` can't modify `admins`, and a boundary blocks escalation.
 
+## Release acceptance (from ADR-0016)
+- Resource use is measured for every release: idle RSS, image size, p99 latency.
+- Licence review of every dependency: no copyleft licence in the runtime image without an explicit decision.
+
 ## CI pipeline
 lint → unit and authz → store (both DBs) → build (with ui and noui) → integration stack → conformance (nightly) → E2E (on PRs touching web/) → bench (compared against main) → image build, SBOM and signing (on tags).
