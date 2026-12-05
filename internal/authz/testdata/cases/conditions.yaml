@@ -1,0 +1,67 @@
+roles:
+  app: { user: [] }
+policies:
+  - id: cond
+    kind: identity
+    attached_to: user:u
+    statements:
+      - { sid: cidr, effect: allow, actions: [app:cidr], resources: [lk:app], conditions: { network.cidr: { in: [10.0.0.0/8, "fd00::/8"] } } }
+      - { sid: office-hours, effect: allow, actions: [app:office], resources: [lk:app],
+          conditions: { time.window: { days: [mon-fri], from: "08:00", to: "18:00", tz: Asia/Kathmandu } } }
+      - { sid: night, effect: allow, actions: [app:night], resources: [lk:app],
+          conditions: { time.window: { from: "22:00", to: "06:00" } } }
+      - { sid: fresh, effect: allow, actions: [app:fresh], resources: [lk:app], conditions: { auth.age: { lte: 900 } } }
+      - { sid: gold, effect: allow, actions: [app:gold], resources: [lk:app], conditions: { auth.acr: { gte: gold } } }
+      - { sid: oidc-only, effect: allow, actions: [app:proto], resources: [lk:app], conditions: { protocol: [oidc, fwdauth] } }
+      - { sid: device, effect: allow, actions: [app:device], resources: [lk:app], conditions: { device.registered: true } }
+cases:
+  - name: cidr inside
+    request: { subject: { type: user, id: u }, action: app:cidr, resource: lk:app, context: { ip: 10.1.2.3 } }
+    want: { allowed: true }
+  - name: cidr ipv6 inside
+    request: { subject: { type: user, id: u }, action: app:cidr, resource: lk:app, context: { ip: "fd12::1" } }
+    want: { allowed: true }
+  - name: cidr outside
+    request: { subject: { type: user, id: u }, action: app:cidr, resource: lk:app, context: { ip: 8.8.8.8 } }
+    want: { allowed: false, reason: implicit_deny }
+  - name: cidr unknown ip fails closed
+    request: { subject: { type: user, id: u }, action: app:cidr, resource: lk:app }
+    want: { allowed: false }
+  - name: office hours in Kathmandu (10:00Z = 15:45 local, Wednesday)
+    request: { subject: { type: user, id: u }, action: app:office, resource: lk:app }
+    want: { allowed: true }
+  - name: office hours closed (13:00Z = 18:45 local)
+    request: { subject: { type: user, id: u }, action: app:office, resource: lk:app, context: { now: 2026-12-02T13:00:00Z } }
+    want: { allowed: false }
+  - name: weekend closed
+    request: { subject: { type: user, id: u }, action: app:office, resource: lk:app, context: { now: 2026-12-05T06:00:00Z } }
+    want: { allowed: false }
+  - name: window wrapping midnight, after midnight
+    request: { subject: { type: user, id: u }, action: app:night, resource: lk:app, context: { now: 2026-12-02T03:00:00Z } }
+    want: { allowed: true }
+  - name: window wrapping midnight, daytime
+    request: { subject: { type: user, id: u }, action: app:night, resource: lk:app }
+    want: { allowed: false }
+  - name: fresh sign-in
+    request: { subject: { type: user, id: u }, action: app:fresh, resource: lk:app,
+               context: { authenticated: true, auth_time: 2026-12-02T09:55:00Z } }
+    want: { allowed: true }
+  - name: stale sign-in asks for step-up
+    request: { subject: { type: user, id: u }, action: app:fresh, resource: lk:app,
+               context: { authenticated: true, auth_time: 2026-12-02T08:00:00Z } }
+    want: { allowed: false, reason: implicit_deny, step_up: true }
+  - name: acr silver below gold asks for step-up
+    request: { subject: { type: user, id: u }, action: app:gold, resource: lk:app, context: { authenticated: true, acr: silver } }
+    want: { allowed: false, step_up: true }
+  - name: acr gold
+    request: { subject: { type: user, id: u }, action: app:gold, resource: lk:app, context: { authenticated: true, acr: gold } }
+    want: { allowed: true }
+  - name: protocol allowed
+    request: { subject: { type: user, id: u }, action: app:proto, resource: lk:app, context: { protocol: oidc } }
+    want: { allowed: true }
+  - name: protocol blocked (ldap)
+    request: { subject: { type: user, id: u }, action: app:proto, resource: lk:app, context: { protocol: ldap } }
+    want: { allowed: false, step_up: false }
+  - name: unregistered device
+    request: { subject: { type: user, id: u }, action: app:device, resource: lk:app, context: { device_registered: false } }
+    want: { allowed: false }

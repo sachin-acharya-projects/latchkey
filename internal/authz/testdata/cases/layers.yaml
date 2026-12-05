@@ -1,0 +1,68 @@
+roles:
+  jellyfin: { viewer: [jellyfin:stream], admin: ["jellyfin:*"] }
+  latchkey: { admin: ["latchkey:*"] }
+grants:
+  - { id: g1, principal: group:family, app: jellyfin, roles: [viewer] }
+  - { id: g2, principal: group:admins, app: jellyfin, roles: [admin] }
+  - { id: g3, principal: user:helper, app: latchkey, roles: [admin] }
+policies:
+  - id: jellyfin-zone-lock
+    name: Jellyfin access rules
+    kind: resource
+    attached_to: jellyfin
+    statements:
+      - { sid: zone-lock, effect: deny, actions: ["*"], resources: ["lk:jellyfin", "lk:jellyfin/*"],
+          conditions: { network.zone: { not_in: [lan, tailnet] } } }
+      - { sid: admin-mfa, effect: deny, actions: ["jellyfin:admin*"], resources: ["lk:jellyfin", "lk:jellyfin/*"],
+          conditions: { auth.mfa: { ne: true } } }
+  - id: open-status
+    kind: resource
+    attached_to: status
+    statements:
+      - { sid: everyone, effect: allow, principals: ["*"], actions: [status:access], resources: [lk:status] }
+  - id: helper-boundary
+    kind: boundary
+    attached_to: user:helper
+    statements:
+      - { effect: allow, actions: ["latchkey:groups.members.*", "latchkey:users.read"], resources: ["lk:latchkey/groups/family", "lk:latchkey/users/*"] }
+  - id: no-admin-without-passkey
+    name: Admins need a passkey
+    kind: guardrail
+    statements:
+      - { sid: passkey, effect: deny, actions: ["latchkey:*"], resources: ["*"],
+          conditions: { auth.method: { not_in: [hwk, swk] } } }
+cases:
+  - name: allowed from tailnet
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin,
+               context: { ip: 100.64.0.7, zones: [tailnet] } }
+    want: { allowed: true, reason: allowed }
+  - name: resource policy denies from internet even with a grant
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin,
+               context: { ip: 203.0.113.9, zones: [internet] } }
+    want: { allowed: false, reason: explicit_deny, matched: [zone-lock], step_up: false }
+  - name: unknown network fails closed (deny condition holds)
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: false, reason: explicit_deny, matched: [zone-lock] }
+  - name: admin action without MFA asks for step-up
+    request: { subject: { type: user, id: sachin, groups: [admins] }, action: jellyfin:admin.users, resource: lk:jellyfin,
+               context: { zones: [lan], ip: 192.168.1.5, authenticated: true, amr: [pwd] } }
+    want: { allowed: false, reason: explicit_deny, matched: [admin-mfa], step_up: true }
+  - name: admin action with MFA allowed
+    request: { subject: { type: user, id: sachin, groups: [admins] }, action: jellyfin:admin.users, resource: lk:jellyfin,
+               context: { zones: [lan], ip: 192.168.1.5, authenticated: true, amr: [pwd, otp] } }
+    want: { allowed: true, reason: allowed }
+  - name: resource policy can allow without any grant
+    request: { subject: { type: user, id: bob }, action: status:access, resource: lk:status }
+    want: { allowed: true, reason: allowed, matched: [everyone] }
+  - name: boundary permits scoped delegated admin action
+    request: { subject: { type: user, id: helper }, action: latchkey:groups.members.add, resource: lk:latchkey/groups/family,
+               context: { authenticated: true, amr: [swk] } }
+    want: { allowed: true, reason: allowed }
+  - name: boundary blocks action outside scope even though grant allows latchkey:*
+    request: { subject: { type: user, id: helper }, action: latchkey:groups.members.add, resource: lk:latchkey/groups/admins,
+               context: { authenticated: true, amr: [swk] } }
+    want: { allowed: false, reason: boundary }
+  - name: guardrail deny applies to everyone, with step-up hint
+    request: { subject: { type: user, id: helper }, action: latchkey:users.read, resource: lk:latchkey/users/alice,
+               context: { authenticated: true, amr: [pwd] } }
+    want: { allowed: false, reason: explicit_deny, matched: [passkey], step_up: true }

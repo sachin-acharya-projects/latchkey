@@ -1,0 +1,34 @@
+# Example policy bundle for `latch explain -f examples/policy-bundle.yaml ...`
+roles:
+  jellyfin: { viewer: [jellyfin:stream], admin: ["jellyfin:*"] }
+  latchkey: { admin: ["latchkey:*"] }
+grants:
+  - { id: g1, principal: group:family, app: jellyfin, roles: [viewer] }
+  - { id: g2, principal: group:admins, app: jellyfin, roles: [admin] }
+  - { id: g3, principal: user:helper, app: latchkey, roles: [admin] }
+policies:
+  - id: jellyfin-zone-lock
+    name: Jellyfin access rules
+    kind: resource
+    attached_to: jellyfin
+    statements:
+      - { sid: zone-lock, effect: deny, actions: ["*"], resources: ["lk:jellyfin", "lk:jellyfin/*"],
+          conditions: { network.zone: { not_in: [lan, tailnet] } } }
+      - { sid: admin-mfa, effect: deny, actions: ["jellyfin:admin*"], resources: ["lk:jellyfin", "lk:jellyfin/*"],
+          conditions: { auth.mfa: { ne: true } } }
+  - id: open-status
+    kind: resource
+    attached_to: status
+    statements:
+      - { sid: everyone, effect: allow, principals: ["*"], actions: [status:access], resources: [lk:status] }
+  - id: helper-boundary
+    kind: boundary
+    attached_to: user:helper
+    statements:
+      - { effect: allow, actions: ["latchkey:groups.members.*", "latchkey:users.read"], resources: ["lk:latchkey/groups/family", "lk:latchkey/users/*"] }
+  - id: no-admin-without-passkey
+    name: Admins need a passkey
+    kind: guardrail
+    statements:
+      - { sid: passkey, effect: deny, actions: ["latchkey:*"], resources: ["*"],
+          conditions: { auth.method: { not_in: [hwk, swk] } } }

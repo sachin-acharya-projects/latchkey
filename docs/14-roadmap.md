@@ -1,0 +1,107 @@
+# 14: Roadmap
+Each phase ends with a usable product state and its acceptance criteria. Estimates assume one developer.
+
+## P0: Foundation (about 3–4 weeks)
+**Tasks**
+- [x] Repo scaffolding (2026-12-05: layout, Makefile, golangci-lint with depguard layering rules, CI workflow):
+  - Go module and directory layout as in [02](02-architecture.md)
+  - Makefile and golangci-lint with depguard layering rules
+  - CI: lint, test, vuln check, build
+- [ ] Static config loader (TOML + env) and slog logging. *(DSN resolution from `-db` / `LATCH_DATABASE_DSN` / `LATCH_DATABASE_DSN_FILE` exists.)*
+- [x] Store (2026-12-05: portable SQL instead of sqlc, see the ADR-0003 amendment; P0 tables; tested on SQLite and Postgres 17):
+  - goose migrations with the full core schema from [03](03-domain-model.md), including `realm_id`
+  - sqlc for Postgres and SQLite
+  - a test harness running both dialects
+- [ ] crypto: master key, HKDF sub-keys, AEAD helper, keyring with rotation states.
+- [ ] Core services: users, groups (nesting of 1 or less), apps, app roles and actions, network zones, service accounts. *(Started: username/email normalization in `internal/core/identity`; a database-backed policy source in `internal/core/access` that keeps the last good set on a bad reload.)*
+- [x] **Policy engine:** IR types, grant compilation, evaluator, conditions (zone, cidr, time, auth.*, protocol, device), explainer. *Done 2026-12-05 in `internal/authz` (36 fixture cases, ~2.4 µs/decision).*
+- [ ] Policy engine follow-ups: simulator (diff of affected pairs), decision cache with version-based invalidation.
+- [x] Hash-chained audit log (with `VerifyAudit`, tested against tampering, deletion and 20 concurrent writers) and outbox writer and claimer.
+- [ ] Outbox dispatcher (worker loop, backoff policy, handlers).
+- [ ] OpenAPI v1 skeleton covering users, groups, apps, grants, explain and simulate, plus the generated server.
+- [ ] CLI: `serve`, `migrate`, `admin create-owner`, `explain`. *(`version`, `migrate [up|status]` and `explain` (`-db` or offline `-f`) exist.)*
+
+**Acceptance**
+- The authz table tests pass (at least 150 cases: deny precedence, boundaries, guardrails, conditions, nesting).
+- `explain` output matches golden files.
+- Both DB dialects pass the store suite.
+
+## P1: Replace the gate (about 4–5 weeks)
+**Tasks**
+- [ ] Login pipeline: identify, password, TOTP, passkey, recovery codes, sessions, step-up.
+- [ ] Login web app (SvelteKit, always on) and account self-service (basic).
+- [ ] Forward-auth endpoint with headers, token mode, the Caddy snippet, and the friendly 403/404 pages.
+- [ ] **Route rules** (`session`/`latchkey_token`/`app_native`/`public`) with the `upstream_introspect`, `passthrough` and app-password verifiers, plus the "Blocked clients" diagnostics.
+- [ ] OIDC provider (zitadel/oidc): auth code with PKCE, refresh rotation, client credentials, introspection, revocation, logout, keyring rotation.
+- [ ] Dashboard MVP: Home, People, Apps (manual create), the Access matrix, the Explain page.
+- [ ] Throttling and lockout, CSRF, security headers.
+- [ ] Prometheus metrics and health endpoints.
+- [ ] Docker image and compose example.
+
+**Acceptance**
+- The OIDC conformance suite passes (Basic and Config OP profiles).
+- An integration stack (Caddy, whoami, Grafana, Gitea) proves login, gating, deny and step-up.
+- The resource budgets in [02](02-architecture.md) are met.
+- `gt auth login`, `gt` API calls, `git clone/push` over HTTPS and `docker login` all work against gated apps with no extra app objects.
+- Can run in place of Authentik on the home server for all 12 forward-auth services and the OIDC apps.
+
+## P2: Make it easy (about 3–4 weeks)
+- [ ] Blueprint engine, the built-in blueprints, and the 3-step add-app wizard with setup snippets.
+- [ ] Access profiles (linked and copied) and invite templates with invite links and QR codes.
+- [ ] **Per-app identity:** templates, overrides, skeleton uniqueness, reservations, tombstones, rename rules, the self-service rename UI.
+- [ ] App access rules (zones, MFA, passkey for admins) and grant expiry.
+- [ ] YAML `plan`/`apply`/`export`, managed-by locks and the drift view.
+- [ ] Docker discovery.
+- [ ] Authentik importer.
+- [ ] Delegated admin (scoped `latchkey:*` policies), API keys and service-account UI.
+- [ ] Device authorization grant.
+
+**Acceptance**
+- A new forward-auth service is added in 60 seconds or less through the UI.
+- The rename hijack test suite passes (confusables, tombstones, cooldown).
+- Importing the current Authentik setup yields a working config.
+
+## P3: LDAP (about 2–3 weeks)
+- [ ] LDAP server (gldap) with LDAPS/StartTLS, per-app service binds, virtual DIT, filter evaluation, paging.
+- [ ] User bind through the per-app username, app passwords, mfa_policy, shared throttling.
+- [ ] POSIX attributes allocator (optional).
+- [ ] Jellyfin blueprint over LDAP, and a setup snippet.
+- [ ] Security events feed and alert webhooks.
+
+**Acceptance**
+- Jellyfin logs in as `sachin-acharya`, which maps to the global user `sachin`.
+- `ldapsearch` from app A can't see app B's subtree.
+- Enumeration timing tests pass.
+
+## P4: Provisioning and JIT (about 3 weeks)
+- [ ] SCIM client worker, the per-object state view, the "sync now" button, quirks.
+- [ ] Access requests and approvals, time-boxed elevation, break-glass.
+- [ ] IAM roles and token exchange (RFC 8693, assume-role).
+- [ ] Device registration and the `device.registered` condition.
+- [ ] Concurrent session limits and admin impersonation (with an audit banner).
+
+**Acceptance**
+- The SCIM validator passes against a mock SP.
+- Revoking a grant deactivates the remote account within 1 minute.
+- An elevation expires automatically and the token is no longer usable.
+
+## P5: SAML and governance (about 3 weeks)
+- [ ] SAML IdP (crewjam/saml): metadata import, signed assertions, NameID options, IdP-initiated sign-in.
+- [ ] Access reviews (campaigns, re-certify or revoke) and the unused-access report.
+- [ ] HA readiness: LISTEN/NOTIFY cache bus, leader-elected workers, docs.
+- [ ] SMTP mail transport: magic links, self-service recovery, notifications (can be pulled earlier when SMTP is available).
+
+**Acceptance**
+- SAML login works with Grafana SAML and with a SAML test SP.
+- The signature-wrapping regression tests pass.
+- Two nodes behind Caddy pass the integration suite.
+
+## P6: Ecosystem and advanced (ongoing)
+Upstream federation (OIDC, SAML, social) and external LDAP/AD as a user source · CEL conditions and claim mappers · PAR, DPoP, RAR, dynamic client registration · mTLS and client-certificate posture · ACL export to Headscale/Tailscale · Terraform/OpenTofu provider · GraphQL read layer (if the admin panel needs it) · realm UI (multi-tenant) · i18n.
+
+## Cross-cutting definition of done (every phase)
+- The OpenAPI spec is updated and linted.
+- Audit events are emitted for every mutation.
+- Docs are updated in `docs/`.
+- Tests cover authz decisions for any new enforcement point.
+- No regression in the performance budget (CI benchmark).

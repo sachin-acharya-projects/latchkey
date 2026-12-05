@@ -1,0 +1,47 @@
+# Each file: app roles, grants (compiled to identity policies), raw policies, and cases.
+# Default evaluation time for every case: 2026-12-02T10:00:00Z (a Wednesday).
+roles:
+  jellyfin: { viewer: [jellyfin:stream], admin: ["jellyfin:*"] }
+  gitea:    { user: [gitea:repo.read], dev: [gitea:repo.read, gitea:repo.write] }
+grants:
+  - { id: g1, principal: group:family, app: jellyfin, roles: [viewer] }
+  - { id: g2, principal: user:sachin, app: jellyfin, roles: [admin] }
+  - { id: g3, principal: user:sachin, app: gitea, roles: [dev] }
+  - { id: g4, principal: user:mallory, app: jellyfin, effect: deny }
+  - { id: g5, principal: group:family, app: gitea, roles: [user] }
+  - { id: g6, principal: user:guest1, app: jellyfin, roles: [viewer], expires_at: 2026-12-01T00:00:00Z }
+  - { id: g7, principal: user:guest2, app: jellyfin, roles: [viewer], expires_at: 2027-01-01T00:00:00Z }
+cases:
+  - name: group member gets access through group grant
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: true, reason: allowed, matched: [grant:g1] }
+  - name: role action allowed
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:stream, resource: lk:jellyfin/library/kids }
+    want: { allowed: true, reason: allowed }
+  - name: action outside role is implicitly denied
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:admin.users, resource: lk:jellyfin }
+    want: { allowed: false, reason: implicit_deny }
+  - name: wildcard role covers any action
+    request: { subject: { type: user, id: sachin }, action: jellyfin:admin.users, resource: lk:jellyfin }
+    want: { allowed: true, reason: allowed, matched: [grant:g2] }
+  - name: no grant means implicit deny
+    request: { subject: { type: user, id: bob }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: false, reason: implicit_deny }
+  - name: explicit deny beats group allow
+    request: { subject: { type: user, id: mallory, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: false, reason: explicit_deny, matched: [grant:g4] }
+  - name: deny on one app does not leak to another
+    request: { subject: { type: user, id: mallory, groups: [family] }, action: gitea:access, resource: lk:gitea }
+    want: { allowed: true, reason: allowed }
+  - name: grants do not cross apps
+    request: { subject: { type: user, id: alice, groups: [family] }, action: gitea:repo.write, resource: lk:gitea }
+    want: { allowed: false, reason: implicit_deny }
+  - name: expired grant no longer applies
+    request: { subject: { type: user, id: guest1 }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: false, reason: implicit_deny }
+  - name: unexpired grant applies
+    request: { subject: { type: user, id: guest2 }, action: jellyfin:access, resource: lk:jellyfin }
+    want: { allowed: true, reason: allowed }
+  - name: similar app prefix does not match (jellyfin vs jellyfin2)
+    request: { subject: { type: user, id: alice, groups: [family] }, action: jellyfin:access, resource: lk:jellyfin2 }
+    want: { allowed: false, reason: implicit_deny }

@@ -1,0 +1,7 @@
+/bin/
+/coverage.out
+*.db
+*.db-wal
+*.db-shm
+.env
+/secrets/
