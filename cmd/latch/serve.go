@@ -14,8 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sachin-acharya-projects/latchkey/internal/api"
 	"github.com/sachin-acharya-projects/latchkey/internal/config"
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
+	"github.com/sachin-acharya-projects/latchkey/internal/events"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 	"github.com/sachin-acharya-projects/latchkey/internal/version"
 )
@@ -60,13 +62,29 @@ func cmdServe(args []string) error {
 	}
 
 	var dec *core.Decider
-	svc := core.New(st, store.DefaultRealm, func(c context.Context) { dec.Reload(c) })
+	disp := events.New(st, log)
+	svc := core.New(st, store.DefaultRealm, func(c context.Context) { dec.Reload(c); disp.Notify() })
 	if dec, err = core.NewDecider(ctx, st, svc); err != nil {
 		return fmt.Errorf("load policies: %w", err)
 	}
 	dec.OnReloadError = func(err error) { log.Error("policy reload failed; previous policies stay active", "err", err) }
+	if err := svc.EnsureBuiltins(ctx); err != nil {
+		return fmt.Errorf("built-in admin app: %w", err)
+	}
+	if n, err := st.Q().CountUsers(ctx, store.DefaultRealm); err == nil && n == 0 {
+		log.Warn("no users yet: create the owner with `latch admin create-owner -username <name>` " +
+			"(in Docker: docker exec -it latchkey /latch admin create-owner -username <name>)")
+	}
+	go disp.Run(ctx)
+	go watchExternalChanges(ctx, st, dec, log)
+
+	apiSrv, err := api.New(svc, dec, log, cfg.Server.TrustedProxies)
+	if err != nil {
+		return err
+	}
 
 	mux := http.NewServeMux()
+	mux.Handle("/api/", apiSrv.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
 		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -171,4 +189,29 @@ func cmdHealth(args []string) error {
 		return fmt.Errorf("not ready: HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// watchExternalChanges reloads policies when another process (the CLI, a
+// second instance) changed something. It polls the newest audit sequence,
+// which every change advances.
+func watchExternalChanges(ctx context.Context, st *store.Store, dec *core.Decider, log *slog.Logger) {
+	last, _ := st.Q().LatestAuditSeq(ctx)
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			seq, err := st.Q().LatestAuditSeq(ctx)
+			if err != nil {
+				log.Warn("change watch failed", "err", err)
+				continue
+			}
+			if seq != last {
+				last = seq
+				dec.Reload(ctx)
+			}
+		}
+	}
 }

@@ -4,7 +4,7 @@
 - Base path `/api/v1`. JSON only. `snake_case` fields. IDs are UUIDv7 strings. Many resources also accept a `slug` in the path (`/apps/jellyfin`).
 - **Pagination:** cursor based, `?limit=50&cursor=…`, responding with `{data:[…], next_cursor}`.
 - **Filtering and sorting:** `?q=`, `?filter[status]=active`, `?sort=-created_at`.
-- **Concurrency:** `ETag` holds the `version`. Updates require `If-Match`, and a mismatch returns `412`.
+- **Concurrency:** updates send the `version` they read in the body; a mismatch returns `412` (see the ADR-0004 amendment).
 - **Idempotency:** `Idempotency-Key` header on POST (stored for 24 h).
 - **Errors:** RFC 9457 `application/problem+json` with `type`, `title`, `detail`, `errors[]` (field paths) and a `hint` that tells the user what to do next.
 - **Dry run:** `?dry_run=true` on mutations of grants, policies, groups and apps returns the simulator diff without committing.

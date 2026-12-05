@@ -36,3 +36,7 @@ func anyGlob(patterns []string, s string) bool {
 	}
 	return false
 }
+
+// Match reports whether s matches the glob pattern ('*' any run, '?' one
+// character), using the same rules as policy actions and resources.
+func Match(pattern, s string) bool { return globMatch(pattern, s) }

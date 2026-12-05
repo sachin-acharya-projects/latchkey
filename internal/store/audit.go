@@ -180,3 +180,12 @@ func (q *Queries) VerifyAudit(ctx context.Context) (int, error) {
 	}
 	return n, mapErr(rows.Err())
 }
+
+// LatestAuditSeq returns the newest audit sequence number (0 if none). Every
+// change made through the core layer writes an audit event, so a changed
+// value means "something changed", whichever process made the change.
+func (q *Queries) LatestAuditSeq(ctx context.Context) (int64, error) {
+	var n int64
+	err := q.q.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM audit_events`).Scan(&n)
+	return n, mapErr(err)
+}

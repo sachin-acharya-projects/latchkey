@@ -4,23 +4,41 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sachin-acharya-projects/latchkey/internal/authz"
 	"github.com/sachin-acharya-projects/latchkey/internal/core/access"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 )
 
-// Decider answers "may this user do X?" with everything filled in: account
-// status, effective groups and network zones. Every enforcement point
-// (forward-auth, OIDC, LDAP, admin API) uses it.
+// subjectTTL bounds how long a principal's status and groups are cached.
+// Changes made through Latchkey clear the cache at once; the TTL only
+// covers expiring memberships and edits made directly in the database.
+const subjectTTL = 30 * time.Second
+
+type subjectInfo struct {
+	active bool
+	groups []string
+	at     time.Time
+}
+
+// Decider answers "may this principal do X?" with everything filled in:
+// account status, effective groups and network zones. Every enforcement
+// point (forward-auth, OIDC, LDAP, admin API) uses it.
 type Decider struct {
 	svc    *Service
 	src    *access.Source
 	engine *authz.Engine
 	zones  atomic.Pointer[ZoneResolver]
+
+	mu       sync.Mutex
+	subjects map[string]subjectInfo
+
 	// OnReloadError is called when a reload fails; the previous policy set
-	// stays active. Defaults to doing nothing; serve wires it to the logger.
+	// stays active. serve wires it to the logger.
 	OnReloadError func(error)
 }
 
@@ -30,7 +48,7 @@ func NewDecider(ctx context.Context, st *store.Store, svc *Service) (*Decider, e
 	if err != nil {
 		return nil, err
 	}
-	d := &Decider{svc: svc, src: src, engine: authz.NewEngine(src, nil), OnReloadError: func(error) {}}
+	d := &Decider{svc: svc, src: src, engine: authz.NewEngine(src, nil), subjects: map[string]subjectInfo{}, OnReloadError: func(error) {}}
 	if err := d.reloadZones(ctx); err != nil {
 		return nil, err
 	}
@@ -46,37 +64,78 @@ func (d *Decider) reloadZones(ctx context.Context) error {
 	return nil
 }
 
-// Reload re-reads policies, grants and zones. Pass it to core.New as the
-// access-change hook so changes apply immediately.
+// Reload re-reads policies, grants and zones and clears cached principals.
+// Pass it to core.New as the access-change hook.
 func (d *Decider) Reload(ctx context.Context) {
+	d.mu.Lock()
+	clear(d.subjects)
+	d.mu.Unlock()
 	if err := errors.Join(d.src.Reload(ctx), d.reloadZones(ctx)); err != nil {
 		d.OnReloadError(err)
 	}
 }
 
-// Engine exposes the underlying engine (simulator, explain tooling).
+// Engine exposes the underlying engine.
 func (d *Decider) Engine() *authz.Engine { return d.engine }
 
 // Zones resolves network zones for an address.
 func (d *Decider) Zones() *ZoneResolver { return d.zones.Load() }
 
-// DecideUser authorizes a stored user. Disabled, locked, invited or unknown
-// users are denied before any policy is evaluated.
-func (d *Decider) DecideUser(ctx context.Context, userID, action, resource string, c authz.Context) (authz.Decision, error) {
-	subj := authz.Subject{Type: "user", ID: userID}
-	req := authz.Request{Subject: subj, Action: action, Resource: resource, Context: c}
-	u, err := d.svc.GetUser(ctx, userID)
-	if errors.Is(err, store.ErrNotFound) || err == nil && u.Status != "active" {
+func (d *Decider) subject(ctx context.Context, principal string) (subjectInfo, error) {
+	d.mu.Lock()
+	info, ok := d.subjects[principal]
+	d.mu.Unlock()
+	if ok && time.Since(info.at) < subjectTTL {
+		return info, nil
+	}
+	typ, id, _ := strings.Cut(principal, ":")
+	info = subjectInfo{at: time.Now()}
+	switch typ {
+	case "user":
+		u, err := d.svc.GetUser(ctx, id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return info, fmt.Errorf("load user: %w", err)
+		}
+		if err == nil && u.Status == "active" {
+			info.active = true
+			if info.groups, err = d.svc.EffectiveGroups(ctx, id); err != nil {
+				return info, fmt.Errorf("load groups: %w", err)
+			}
+		}
+	case "sa":
+		sa, err := d.svc.st.Q().GetServiceAccountBySlug(ctx, d.svc.realm, id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return info, fmt.Errorf("load service account: %w", err)
+		}
+		info.active = err == nil && !sa.Disabled
+	}
+	d.mu.Lock()
+	d.subjects[principal] = info
+	d.mu.Unlock()
+	return info, nil
+}
+
+// Decide authorizes a principal ("user:<id>" or "sa:<slug>"). Disabled,
+// locked, invited or unknown principals are denied before any policy is
+// evaluated.
+func (d *Decider) Decide(ctx context.Context, principal, action, resource string, c authz.Context) (authz.Decision, error) {
+	typ, id, _ := strings.Cut(principal, ":")
+	req := authz.Request{Subject: authz.Subject{Type: typ, ID: id}, Action: action, Resource: resource, Context: c}
+	info, err := d.subject(ctx, principal)
+	if err != nil {
+		return authz.Decision{}, err
+	}
+	if !info.active {
 		return authz.Decision{Reason: authz.ReasonSubjectInactive, Request: req}, nil
 	}
-	if err != nil {
-		return authz.Decision{}, fmt.Errorf("load user: %w", err)
-	}
-	if req.Subject.Groups, err = d.svc.EffectiveGroups(ctx, userID); err != nil {
-		return authz.Decision{}, fmt.Errorf("load groups: %w", err)
-	}
+	req.Subject.Groups = info.groups
 	if req.Context.Zones == nil && req.Context.IP.IsValid() {
 		req.Context.Zones = d.zones.Load().Resolve(req.Context.IP)
 	}
 	return d.engine.Decide(req), nil
+}
+
+// DecideUser is Decide for "user:<id>".
+func (d *Decider) DecideUser(ctx context.Context, userID, action, resource string, c authz.Context) (authz.Decision, error) {
+	return d.Decide(ctx, "user:"+userID, action, resource, c)
 }

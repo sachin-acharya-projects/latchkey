@@ -1,0 +1,263 @@
+openapi: 3.1.0
+info:
+  title: Latchkey API
+  version: 0.1.0
+  description: |
+    REST API of Latchkey. Authenticate with `Authorization: Bearer lkk_…` (API key).
+    Every operation is authorized by the policy engine as an action on the built-in
+    `latchkey` app (see `x-action`); resources are `lk:latchkey/<collection>[/<id>]`,
+    so access can be delegated per object (e.g. one group).
+
+    Conventions: JSON with snake_case; errors are RFC 9457 problem documents
+    (`application/problem+json`) with per-field `errors` on 422; updates send the
+    `version` they read and get 412 if someone else changed the object first;
+    unknown request fields are rejected with 400.
+servers: [{ url: /api/v1 }]
+security: [{ apiKey: [] }]
+components:
+  securitySchemes:
+    apiKey: { type: http, scheme: bearer, bearerFormat: "lkk_<prefix>_<secret>" }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string } }
+    slug: { name: slug, in: path, required: true, schema: { type: string } }
+    user: { name: user, in: path, required: true, schema: { type: string }, description: user id }
+    role: { name: role, in: path, required: true, schema: { type: string } }
+  responses:
+    NoContent: { description: Done }
+    Problem:
+      description: Error
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errors: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        username: { type: string }
+        email: { type: [string, "null"] }
+        email_verified: { type: boolean }
+        display_name: { type: string }
+        given_name: { type: string }
+        family_name: { type: string }
+        status: { enum: [invited, active, disabled, locked] }
+        attributes: { type: object }
+        last_login_at: { type: [string, "null"], format: date-time }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Group:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string, description: permanent }
+        name: { type: string }
+        description: { type: string }
+        parent: { type: string, description: parent group slug (one level of nesting) }
+        version: { type: integer }
+    Role:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        actions: { type: array, items: { type: string }, description: "\"<app>:<action>\" patterns" }
+        default: { type: boolean }
+    App:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string, description: permanent }
+        name: { type: string }
+        hosts: { type: array, items: { type: string } }
+        launch_url: { type: string }
+        icon: { type: string }
+        description: { type: string }
+        category: { type: string }
+        account_key: { enum: [username, stable_id, email] }
+        enabled: { type: boolean }
+        roles: { type: array, items: { $ref: "#/components/schemas/Role" } }
+        version: { type: integer }
+    Zone:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        cidrs: { type: array, items: { type: string } }
+        version: { type: integer }
+    Grant:
+      type: object
+      properties:
+        id: { type: string }
+        principal: { type: string, examples: ["group:family", "user:<id>", "sa:<slug>"] }
+        app: { type: string }
+        roles: { type: array, items: { type: string } }
+        effect: { enum: [allow, deny] }
+        deny: { type: boolean, description: request only }
+        conditions: { type: object, description: "e.g. {\"network.zone\": {\"in\": [\"lan\"]}}" }
+        expires_at: { type: [string, "null"], format: date-time }
+    Statement:
+      type: object
+      required: [effect, actions, resources]
+      properties:
+        sid: { type: string }
+        effect: { enum: [allow, deny] }
+        principals: { type: array, items: { type: string } }
+        actions: { type: array, items: { type: string } }
+        resources: { type: array, items: { type: string } }
+        conditions: { type: object }
+    Policy:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { enum: [identity, resource, boundary, guardrail] }
+        attached_to: { type: string }
+        description: { type: string }
+        statements: { type: array, items: { $ref: "#/components/schemas/Statement" } }
+        version: { type: integer }
+    ServiceAccount:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        disabled: { type: boolean }
+    APIKey:
+      type: object
+      properties:
+        id: { type: string }
+        owner: { type: string }
+        name: { type: string }
+        prefix: { type: string }
+        scopes: { type: array, items: { type: string } }
+        expires_at: { type: [string, "null"] }
+        last_used_at: { type: [string, "null"] }
+        revoked: { type: boolean }
+        token: { type: string, description: only in the create response; shown once }
+    AuditEvent:
+      type: object
+      properties:
+        seq: { type: integer }
+        ts: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        ip: { type: string }
+        data: { type: object }
+    Simulation:
+      type: object
+      properties:
+        gained: { type: integer }
+        lost: { type: integer }
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              username: { type: string }
+              app: { type: string }
+              before: { type: array, items: { type: string } }
+              after: { type: array, items: { type: string } }
+paths:
+  /me:
+    get: { summary: Who am I (principal, key scopes, client IP), x-action: none, responses: { "200": { description: OK } } }
+  /users:
+    get:
+      summary: List users (query q, status, cursor, limit)
+      x-action: latchkey:users.read
+      responses: { "200": { description: Page of users } }
+    post:
+      summary: Create a user
+      x-action: latchkey:users.write
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+      responses: { "201": { description: Created }, "422": { $ref: "#/components/responses/Problem" } }
+  /users/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Get a user, x-action: latchkey:users.read, responses: { "200": { description: OK }, "404": { $ref: "#/components/responses/Problem" } } }
+    patch: { summary: Update a user (send version), x-action: latchkey:users.write, responses: { "200": { description: OK }, "412": { $ref: "#/components/responses/Problem" } } }
+    delete: { summary: Delete a user (and their grants and keys), x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /users/{id}/status:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put: { summary: "Set status: active, disabled or locked (with reason)", x-action: latchkey:users.status, responses: { "200": { description: OK } } }
+  /users/{id}/groups:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: Effective groups (direct and parent), x-action: latchkey:users.read, responses: { "200": { description: OK } } }
+  /groups:
+    get: { summary: List groups, x-action: latchkey:groups.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a group, x-action: latchkey:groups.write, responses: { "201": { description: Created } } }
+  /groups/{slug}:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    patch: { summary: Update name, description or parent (send version), x-action: latchkey:groups.write, responses: { "200": { description: OK } } }
+    delete: { summary: Delete a group and its grants, x-action: latchkey:groups.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /groups/{slug}/members/{user}:
+    parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/user" }]
+    put: { summary: "Add a member (optional body: {expires_at})", x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+    delete: { summary: Remove a member, x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /apps:
+    get: { summary: List apps, x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
+    post: { summary: Create an app with hosts and roles, x-action: latchkey:apps.write, responses: { "201": { description: Created } } }
+  /apps/{slug}:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    get: { summary: Get an app with hosts and roles, x-action: latchkey:apps.read, responses: { "200": { description: OK } } }
+    delete: { summary: Delete an app (hosts, roles and grants go with it), x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /apps/{slug}/hosts:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    put: { summary: Replace hosts, x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /apps/{slug}/roles/{role}:
+    parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/role" }]
+    put: { summary: Create or replace a role, x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /zones:
+    get: { summary: List network zones, x-action: latchkey:zones.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a zone, x-action: latchkey:zones.write, responses: { "201": { description: Created } } }
+  /zones/{slug}/cidrs:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    put: { summary: Replace a zone's CIDRs (send version), x-action: latchkey:zones.write, responses: { "200": { description: OK } } }
+  /grants:
+    get: { summary: List grants (query principal, app), x-action: latchkey:grants.read, responses: { "200": { description: OK } } }
+    post:
+      summary: Create a grant; with ?dry_run=true returns a Simulation instead
+      x-action: latchkey:grants.write
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Grant" } } } }
+      responses: { "201": { description: Created }, "200": { description: Dry-run simulation } }
+  /grants/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    delete: { summary: Delete a grant, x-action: latchkey:grants.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /policies:
+    get: { summary: List custom policies, x-action: latchkey:policies.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a policy, x-action: latchkey:policies.write, responses: { "201": { description: Created } } }
+  /policies/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put: { summary: Replace a policy (send version), x-action: latchkey:policies.write, responses: { "200": { description: OK } } }
+    delete: { summary: Delete a policy, x-action: latchkey:policies.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /access/explain:
+    post: { summary: "Explain a decision: {subject, action?, resource, ip?, context?}", x-action: latchkey:grants.read, responses: { "200": { description: Decision with explanation and trace } } }
+  /access/simulate:
+    post: { summary: Preview who gains or loses access from proposed grant/policy changes, x-action: latchkey:grants.read, responses: { "200": { description: Simulation } } }
+  /service-accounts:
+    get: { summary: List service accounts, x-action: latchkey:service_accounts.read, responses: { "200": { description: OK } } }
+    post: { summary: Create a service account, x-action: latchkey:service_accounts.write, responses: { "201": { description: Created } } }
+  /service-accounts/{slug}:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    delete: { summary: Delete a service account (grants and keys too), x-action: latchkey:service_accounts.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /service-accounts/{slug}/disabled:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    put: { summary: Disable (revokes keys) or enable, x-action: latchkey:service_accounts.write, responses: { "200": { description: OK } } }
+  /api-keys:
+    get: { summary: List API keys (query owner), x-action: latchkey:api_keys.read, responses: { "200": { description: OK } } }
+    post: { summary: "Create a key {owner, name, scopes?, ttl_seconds?}; the token is returned once", x-action: latchkey:api_keys.write, responses: { "201": { description: Created } } }
+  /api-keys/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    delete: { summary: Revoke a key, x-action: latchkey:api_keys.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /audit:
+    get: { summary: Audit log, newest first (query actor, action, target_type, target_id, cursor, limit), x-action: latchkey:audit.read, responses: { "200": { description: OK } } }

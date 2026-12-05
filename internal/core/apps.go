@@ -204,3 +204,13 @@ func (s *Service) AppForHost(ctx context.Context, host string) (App, error) {
 func (s *Service) ListApps(ctx context.Context) ([]App, error) {
 	return s.st.Q().ListApps(ctx, s.realm)
 }
+
+// AppHosts lists an app's hosts.
+func (s *Service) AppHosts(ctx context.Context, appID string) ([]string, error) {
+	return s.st.Q().AppHosts(ctx, appID)
+}
+
+// AppRoles lists an app's roles.
+func (s *Service) AppRoles(ctx context.Context, appID string) ([]store.AppRole, error) {
+	return s.st.Q().ListAppRoles(ctx, appID)
+}

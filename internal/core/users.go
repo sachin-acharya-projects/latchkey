@@ -186,6 +186,9 @@ func (s *Service) DeleteUser(ctx context.Context, a Actor, id string) error {
 				return err
 			}
 			username = u.Username
+			if err := q.RevokeAPIKeysOf(ctx, s.realm, "user:"+id); err != nil {
+				return err
+			}
 			if err := q.DeleteUser(ctx, s.realm, id); err != nil {
 				return err
 			}

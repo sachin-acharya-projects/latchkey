@@ -71,6 +71,8 @@ services:
       start_period: 15s
 ```
 Notes:
+- **Don't publish port 9000** (no `ports:` entry). Reach Latchkey only through Caddy, as with Authentik today. Docker delivers published-port traffic from its gateway address (`172.x`), which is inside the default trusted-proxy ranges, so a direct client could forge `X-Forwarded-For`. If a port must be published, narrow `LATCH_SERVER_TRUSTED_PROXIES` to Caddy's address.
+- **First owner:** `docker exec -it latchkey /latch admin create-owner -username <you>` prints an API key once. The running server picks it up within about 5 seconds.
 - **No Redis and no worker container**, unlike Authentik's three containers (server, worker, redis).
 - The default trusted proxies are `10.0.0.0/8 172.16.0.0/12 192.168.0.0/16`, the same as `AUTHENTIK_TRUSTED_PROXIES` today. Override them with `LATCH_SERVER_TRUSTED_PROXIES`.
 - `mem_limit: 1g` from the default anchor is plenty; the target is to idle at 64 MB or less.

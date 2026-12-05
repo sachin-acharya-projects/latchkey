@@ -16,6 +16,7 @@ Commands:
   health      Exit 0 if the local server is ready (container healthcheck)
   version     Print version information
   migrate     Apply database migrations (migrate status: list them)
+  admin       Administration: create-owner
   explain     Explain an authorization decision (-db DSN, or offline -f bundle.yaml)
   help        Show this help
 
@@ -36,6 +37,8 @@ func main() {
 		err = cmdServe(os.Args[2:])
 	case "health":
 		err = cmdHealth(os.Args[2:])
+	case "admin":
+		err = cmdAdmin(os.Args[2:])
 	case "migrate":
 		err = cmdMigrate(os.Args[2:])
 	case "explain":

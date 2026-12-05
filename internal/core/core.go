@@ -132,3 +132,8 @@ func IsValidation(err error) bool {
 	var v *ValidationError
 	return errors.As(err, &v)
 }
+
+// ListAudit lists audit events, newest first.
+func (s *Service) ListAudit(ctx context.Context, f store.AuditFilter) ([]store.AuditEvent, error) {
+	return s.st.Q().ListAudit(ctx, s.realm, f)
+}

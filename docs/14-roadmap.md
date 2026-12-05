@@ -15,11 +15,11 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - [ ] crypto: master key, HKDF sub-keys, AEAD helper, keyring with rotation states.
 - [x] Core services (2026-12-05): users, groups (nesting of 1 or less), apps (hosts, roles, actions), network zones (with an implicit `internet` zone), grants and policies validated against real data. Every change is audited and queued in the outbox, and access changes reload policies immediately. `Decider` adds account status, effective groups and zone resolution. Slugs are permanent (references use them). Service-account CRUD in core is still to do.
 - [x] **Policy engine:** IR types, grant compilation, evaluator, conditions (zone, cidr, time, auth.*, protocol, device), explainer. *Done 2026-12-05 in `internal/authz` (36 fixture cases, ~2.4 µs/decision).*
-- [ ] Policy engine follow-ups: simulator (diff of affected pairs), decision cache with version-based invalidation.
+- [x] Simulator (`core.Simulate`, `POST /access/simulate`, `?dry_run=true` on grants). A cache of each principal's status and groups (30 s TTL) is cleared on every change, and a cross-process change watch polls the newest audit sequence every 5 s. *(2026-12-05)*
 - [x] Hash-chained audit log (with `VerifyAudit`, tested against tampering, deletion and 20 concurrent writers) and outbox writer and claimer.
-- [ ] Outbox dispatcher (worker loop, backoff policy, handlers).
-- [ ] OpenAPI v1 skeleton covering users, groups, apps, grants, explain and simulate, plus the generated server.
-- [ ] CLI: `serve`, `migrate`, `admin create-owner`, `explain`. *(`serve` (health/ready/version only), `health`, `version`, `migrate [up|status]` and `explain` exist; `admin create-owner` is still to do.)*
+- [x] Outbox dispatcher: routing by topic prefix, exponential backoff, dead-lettering, panic isolation, safe across instances via `SKIP LOCKED`, purging of delivered events. *(2026-12-05)*
+- [x] REST API v1 (2026-12-05): users, groups and members, apps (hosts, roles), zones, grants, policies, explain, simulate, service accounts, API keys and audit. Every call is authorized by the engine. `api/openapi.yaml` is checked against the routes by a test. The built-in `latchkey` app has owner, admin, helpdesk and viewer roles, and delegation per object works (for example one group).
+- [x] CLI: `serve` (API, event worker, built-ins, change watch), `health`, `migrate [up|status]`, `admin create-owner` (prints the API key once), `explain`, `version`.
 - [x] Dockerfile (distroless, non-root, 29 MB image). Verified in a compose stack that mirrors server-configs: healthy, about 4 MiB RAM at idle, clean shutdown, fails fast on a wrong DB password.
 
 **Acceptance**
