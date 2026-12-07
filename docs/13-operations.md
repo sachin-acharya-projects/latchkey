@@ -49,7 +49,7 @@ services:
     image: ghcr.io/sachin-acharya-projects/latchkey:${LATCHKEY_TAG:-0.1.0}
     container_name: latchkey
     read_only: true
-    user: "65532:65532"
+    user: "1000:1000"   # must own secrets/ (chmod 600); compose file secrets keep host ownership
     cap_drop: [ALL]
     environment:
       LATCH_DATABASE_HOST: postgres

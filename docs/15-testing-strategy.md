@@ -33,6 +33,8 @@
 
 | 2026-12-07 | **Real Chrome** (puppeteer-core) + Caddy + Latchkey + console (`make e2e`) | Owner sign-in with forced MFA enrollment, the console's main flows, and passkey registration and sign-in with Chrome's virtual authenticator. **Found three bugs the Go tests could not:** (1) `Referrer-Policy: no-referrer` made Chrome send `Origin: null`, so the CSRF check blocked every sign-in; (2) an owner created by the CLI could sign in without MFA during the 5 s before the server noticed (now re-checked at sign-in); (3) a missing favicon. |
 
+| 2026-12-08 | **Home server** (first deploy) | Crash loop: `master_key_file: permission denied`. Compose file secrets keep host ownership (`chmod 600`, uid 1000), and the container ran as 65532. Fixed by running as `1000:1000`. The local test stack missed it because its key file was world-readable; it should create secrets with `chmod 600` like `make secrets`. |
+
 **Still to check:** passkeys on a real phone.
 
 ## Release acceptance (from ADR-0016)
