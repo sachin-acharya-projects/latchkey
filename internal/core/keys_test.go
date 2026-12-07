@@ -43,3 +43,17 @@ func TestKeysPersistAndRotate(t *testing.T) {
 		}
 	}
 }
+
+func TestEnsureBuiltinsIsQuietWhenUnchanged(t *testing.T) {
+	e := setup(t)
+	if err := e.svc.EnsureBuiltins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := e.st.Q().LatestAuditSeq(ctx)
+	if err := e.svc.EnsureBuiltins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := e.st.Q().LatestAuditSeq(ctx); after != before {
+		t.Fatalf("a restart with unchanged built-in roles wrote %d audit events", after-before)
+	}
+}

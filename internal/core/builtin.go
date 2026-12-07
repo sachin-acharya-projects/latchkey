@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 )
@@ -49,7 +50,22 @@ func (s *Service) EnsureBuiltins(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	app, err := s.GetApp(ctx, AdminApp)
+	if err != nil {
+		return err
+	}
+	existing, err := s.AppRoles(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	current := map[string][]string{}
+	for _, r := range existing {
+		current[r.Slug] = r.Actions
+	}
 	for _, r := range adminRoles {
+		if have, ok := current[r.Slug]; ok && slices.Equal(have, r.Actions) {
+			continue // unchanged: no write, no audit noise on every start
+		}
 		if err := s.PutAppRole(ctx, System, AdminApp, r); err != nil {
 			return err
 		}

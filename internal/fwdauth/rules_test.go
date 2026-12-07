@@ -96,8 +96,14 @@ func TestGiteaCLIThroughTheGate(t *testing.T) {
 	}
 	// Bad token: 401 with a challenge (never a 302 to a login page).
 	res = r.ask(host, "GET", "/api/v1/repos", "100.64.0.5", "Authorization", "token nope")
-	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") == "" {
-		t.Fatalf("bad token: %d", res.StatusCode)
+	if res.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(res.Header.Get("WWW-Authenticate"), "Basic") {
+		t.Fatalf("bad token: %d %q", res.StatusCode, res.Header.Get("WWW-Authenticate"))
+	}
+	// git's first request carries no credentials; it only retries after a
+	// Basic challenge (found testing against real Gitea).
+	res = r.ask(host, "GET", "/alice/dotfiles.git/info/refs?service=git-upload-pack", "100.64.0.5")
+	if res.StatusCode != http.StatusUnauthorized || !strings.HasPrefix(res.Header.Get("WWW-Authenticate"), "Basic") {
+		t.Fatalf("git without credentials must get a Basic challenge: %d %q", res.StatusCode, res.Header.Get("WWW-Authenticate"))
 	}
 	// A valid Gitea account with no Latchkey user is refused (unmapped: deny).
 	if res := r.ask(host, "GET", "/api/v1/user", "100.64.0.5", "Authorization", "token stranger-token"); res.StatusCode != http.StatusForbidden {

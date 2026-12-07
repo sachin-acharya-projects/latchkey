@@ -48,7 +48,10 @@ func (h *Handler) serveRule(w http.ResponseWriter, r *http.Request, app core.App
 		}
 		cred := r.Header.Get("Authorization")
 		if cred == "" || native == nil {
-			challenge(w, "Bearer")
+			// Basic, like the apps themselves: git and similar clients only
+			// send credentials after a Basic challenge. Bearer clients send
+			// their token up front anyway.
+			challenge(w, "Basic")
 			return
 		}
 		username, ok, err := h.introspect(ctx, app, native, cred)
@@ -58,7 +61,7 @@ func (h *Handler) serveRule(w http.ResponseWriter, r *http.Request, app core.App
 			return
 		}
 		if !ok {
-			challenge(w, "Bearer")
+			challenge(w, "Basic")
 			return
 		}
 		u, err := h.svc.FindUser(ctx, username)
