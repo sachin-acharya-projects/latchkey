@@ -36,6 +36,7 @@ type Decider struct {
 
 	mu       sync.Mutex
 	subjects map[string]subjectInfo
+	seen     atomic.Int64 // newest audit sequence reflected in the loaded state
 
 	// OnReloadError is called when a reload fails; the previous policy set
 	// stays active. serve wires it to the logger.
@@ -52,6 +53,9 @@ func NewDecider(ctx context.Context, st *store.Store, svc *Service) (*Decider, e
 	if err := d.reloadZones(ctx); err != nil {
 		return nil, err
 	}
+	if seq, err := d.svc.st.Q().LatestAuditSeq(ctx); err == nil {
+		d.seen.Store(seq)
+	}
 	return d, nil
 }
 
@@ -67,11 +71,23 @@ func (d *Decider) reloadZones(ctx context.Context) error {
 // Reload re-reads policies, grants and zones and clears cached principals.
 // Pass it to core.New as the access-change hook.
 func (d *Decider) Reload(ctx context.Context) {
+	if seq, err := d.svc.st.Q().LatestAuditSeq(ctx); err == nil {
+		d.seen.Store(seq) // read first: changes after this are picked up next time
+	}
 	d.mu.Lock()
 	clear(d.subjects)
 	d.mu.Unlock()
 	if err := errors.Join(d.src.Reload(ctx), d.reloadZones(ctx)); err != nil {
 		d.OnReloadError(err)
+	}
+}
+
+// Refresh reloads if anything changed since the last load, including
+// changes made by another process (the CLI, a second instance). Call it
+// before security decisions that must not use stale state.
+func (d *Decider) Refresh(ctx context.Context) {
+	if seq, err := d.svc.st.Q().LatestAuditSeq(ctx); err == nil && seq != d.seen.Load() {
+		d.Reload(ctx)
 	}
 }
 
@@ -165,6 +181,8 @@ func (d *Decider) RolesFor(ctx context.Context, principal, appSlug string, c aut
 // IsAdmin reports whether the user holds any role on Latchkey's own app.
 // Such users must use MFA (ADR-0016).
 func (d *Decider) IsAdmin(ctx context.Context, userID string) (bool, error) {
+	d.Refresh(ctx) // fail closed on fresh changes: a new admin must not skip MFA
+
 	now := time.Now()
 	// Best case (every zone, strongest sign-in): anyone who could ever act
 	// as an admin counts as one.

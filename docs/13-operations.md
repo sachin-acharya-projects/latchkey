@@ -85,10 +85,11 @@ Notes:
     image: ghcr.io/sachin-acharya-projects/latchkey-console:${LATCHKEY_TAG:-0.1.0}
     read_only: true
     networks: [proxy_net]
+    tmpfs: [/tmp]
     labels:
       caddy: auth.${CUSTOM_DNS}
-      caddy.handle_path: /console/*
-      caddy.handle_path.reverse_proxy: "{{upstreams 8080}}"
+      caddy.handle: /console/*                       # keep the /console prefix (the app is built for it)
+      caddy.handle.reverse_proxy: "{{upstreams 8080}}"
 ```
 The console is same-origin with the API (`auth.${CUSTOM_DNS}/console/` and `auth.${CUSTOM_DNS}/api/`), so no CORS is needed. Delete this service once the external admin panel takes over; nothing else changes.
 

@@ -174,6 +174,42 @@ func (s *Service) RemoveMember(ctx context.Context, a Actor, groupSlug, userID s
 		})
 }
 
+// Member is a group member with display details.
+type Member struct {
+	UserID      string  `json:"user_id"`
+	Username    string  `json:"username"`
+	DisplayName string  `json:"display_name"`
+	Status      string  `json:"status"`
+	ExpiresAt   *string `json:"expires_at"`
+}
+
+// GroupMembers lists a group's direct members.
+func (s *Service) GroupMembers(ctx context.Context, slug string) ([]Member, error) {
+	q := s.st.Q()
+	g, err := q.GetGroupBySlug(ctx, s.realm, slug)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := q.ListMembers(ctx, g.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []Member{}
+	for _, m := range ms {
+		u, err := q.GetUser(ctx, s.realm, m.UserID)
+		if err != nil {
+			continue
+		}
+		mm := Member{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Status: u.Status}
+		if m.ExpiresAt != nil {
+			t := m.ExpiresAt.UTC().Format(time.RFC3339)
+			mm.ExpiresAt = &t
+		}
+		out = append(out, mm)
+	}
+	return out, nil
+}
+
 // ListGroups lists all groups.
 func (s *Service) ListGroups(ctx context.Context) ([]Group, error) {
 	return s.st.Q().ListGroups(ctx, s.realm)

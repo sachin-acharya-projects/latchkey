@@ -31,7 +31,9 @@
 
 | 2026-12-07 | Caddy 2.11 + **Grafana 13.3.2** + Latchkey (OIDC, Generic OAuth with PKCE) | Full sign-in through Latchkey's page and back into Grafana; `preferred_username`, email and the `groups` claim mapped to Grafana Admin; a user without a grant was refused. Client registered with `latch apps oidc`. |
 
-**Still to check in a real browser:** `passkey.js` (passkey registration and sign-in) with Chrome's DevTools WebAuthn virtual authenticator and a real phone.
+| 2026-12-07 | **Real Chrome** (puppeteer-core) + Caddy + Latchkey + console (`make e2e`) | Owner sign-in with forced MFA enrollment, the console's main flows, and passkey registration and sign-in with Chrome's virtual authenticator. **Found three bugs the Go tests could not:** (1) `Referrer-Policy: no-referrer` made Chrome send `Origin: null`, so the CSRF check blocked every sign-in; (2) an owner created by the CLI could sign in without MFA during the 5 s before the server noticed (now re-checked at sign-in); (3) a missing favicon. |
+
+**Still to check:** passkeys on a real phone.
 
 ## Release acceptance (from ADR-0016)
 - Resource use is measured for every release: idle RSS, image size, p99 latency.

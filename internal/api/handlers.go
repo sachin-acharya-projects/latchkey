@@ -230,6 +230,14 @@ func (s *Server) register() {
 		}
 		s.noContent(w, r, s.svc.DeleteGroup(r.Context(), s.actor(r), slug))
 	})
+	s.handle("GET "+v1+"/groups/{slug}/members", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !s.allow(w, r, act+"groups.read", res("groups", slug)) {
+			return
+		}
+		ms, err := s.svc.GroupMembers(r.Context(), slug)
+		s.reply(w, r, 200, list[core.Member]{Data: ms}, err)
+	})
 	s.handle("PUT "+v1+"/groups/{slug}/members/{user}", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		var in struct {

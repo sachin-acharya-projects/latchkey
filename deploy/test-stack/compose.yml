@@ -1,0 +1,23 @@
+# Local stack for end-to-end browser tests: docker compose -f deploy/test-stack/compose.yml up -d
+name: lk-e2e
+services:
+  caddy:
+    image: caddy:2
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["127.0.0.1:58083:80"]
+  latchkey:
+    image: latchkey:dev
+    read_only: true
+    environment:
+      LATCH_SECURITY_MASTER_KEY_FILE: /run/secrets/master_key
+      LATCH_SERVER_EXTERNAL_URL: http://localhost:58083
+      LATCH_LOG_FORMAT: text
+    secrets: [master_key]
+    volumes: ["lkdata:/var/lib/latchkey"]
+  console:
+    image: latchkey-console:dev
+    read_only: true
+    tmpfs: [/tmp]
+secrets:
+  master_key: { file: ./master_key }   # created by: head -c 32 /dev/urandom | base64 > deploy/test-stack/master_key
+volumes: { lkdata: {} }

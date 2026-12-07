@@ -15,3 +15,6 @@ At the owner's request (ADR-0016), the admin console is **not embedded** in the 
 - **Serving:** a tiny static web server image. Alternatively, Caddy's `file_server` from a volume, or the S3 bucket in server-configs (garage).
 - **Same-origin routing through Caddy** (no CORS, and cookies stay first-party): `auth.<domain>/console/*` goes to the console container, and everything else on `auth.<domain>` goes to the runtime. Example labels are in docs/13.
 - The console only uses the public REST API, as before.
+
+## Amendment 3 (2026-12-07): console stack
+SvelteKit **3** (config lives in `vite.config.ts`; `#lib` instead of `$lib`; `resolve()` from `$app/paths` instead of `base`). Dependencies are pinned and installed with pnpm's `minimumReleaseAge` of 14 days (`console/pnpm-workspace.yaml`), so a freshly published (possibly compromised) package version is never pulled in. The image is `caddy:2-alpine` (about 92 MB); a smaller static server can replace it later without changing anything else.

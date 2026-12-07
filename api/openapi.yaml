@@ -211,6 +211,9 @@ paths:
     parameters: [{ $ref: "#/components/parameters/slug" }]
     patch: { summary: Update name, description or parent (send version), x-cli: "groups set", x-action: latchkey:groups.write, responses: { "200": { description: OK } } }
     delete: { summary: Delete a group and its grants, x-cli: "groups delete", x-action: latchkey:groups.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /groups/{slug}/members:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    get: { summary: "A group's direct members", x-cli: "groups members", x-action: latchkey:groups.read, responses: { "200": { description: OK } } }
   /groups/{slug}/members/{user}:
     parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/user" }]
     put: { summary: "Add a member (optional body: {expires_at})", x-cli: "groups add-member", x-action: latchkey:groups.members, responses: { "204": { $ref: "#/components/responses/NoContent" } } }

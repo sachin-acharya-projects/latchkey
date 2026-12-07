@@ -308,3 +308,13 @@ func TestOnlyTrustedProxiesMayAsk(t *testing.T) {
 		t.Fatalf("untrusted caller: %d", rec.Code)
 	}
 }
+
+// Chrome sends "Origin: null" on form posts when the page's referrer policy
+// is no-referrer; the pages must use a policy that keeps Origin intact.
+func TestReferrerPolicyKeepsOrigin(t *testing.T) {
+	r := newRig(t)
+	res, _ := r.get(r.browser(), "/login")
+	if p := res.Header.Get("Referrer-Policy"); p == "no-referrer" || p == "" {
+		t.Fatalf("Referrer-Policy %q breaks Chrome form posts (Origin: null)", p)
+	}
+}

@@ -480,7 +480,7 @@ func subcommand(args []string, def string) (string, []string) {
 // "unknown command" help and the API/CLI parity test (openapi x-cli).
 var cliSubcommands = map[string][]string{
 	"users":    {"list", "get", "add", "set", "set-password", "credentials", "remove-credential", "disable", "lock", "enable", "delete"},
-	"groups":   {"list", "add", "set", "delete", "add-member", "remove-member"},
+	"groups":   {"list", "members", "add", "set", "delete", "add-member", "remove-member"},
 	"apps":     {"list", "get", "add", "hosts", "role", "rules", "oidc", "delete"},
 	"zones":    {"list", "add", "set"},
 	"grants":   {"list", "delete"},
@@ -509,6 +509,15 @@ func cmdGroups(args []string) error {
 			return err
 		}
 		return printTable(p.Data, f("SLUG", "slug"), f("NAME", "name"), f("PARENT", "parent"), f("DESCRIPTION", "description"))
+	case "members":
+		if len(args) < 1 {
+			return errors.New("usage: latch groups members SLUG")
+		}
+		var p page
+		if err := c.do("GET", "/groups/"+args[0]+"/members", nil, nil, &p); err != nil {
+			return err
+		}
+		return printTable(p.Data, f("USERNAME", "username"), f("NAME", "display_name"), f("STATUS", "status"), f("UNTIL", "expires_at"))
 	case "add", "create":
 		fs := flag.NewFlagSet("groups add", flag.ContinueOnError)
 		name := fs.String("name", "", "display name (default: the slug)")

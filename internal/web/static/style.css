@@ -9,7 +9,7 @@ label{display:block;font-size:.9rem;font-weight:600;margin:14px 0 6px}
 input[type=text],input[type=password]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--fg);font-size:1rem}
 input:focus{outline:2px solid var(--accent);outline-offset:1px}
 .check{display:flex;gap:8px;align-items:center;margin:14px 0;font-weight:400}
-button,.btn{display:block;width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-size:1rem;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
+button,.btn{font-family:inherit;display:block;width:100%;margin-top:18px;padding:11px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-size:1rem;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
 button.secondary,.btn.secondary{background:transparent;color:var(--fg);border:1px solid var(--line)}
 .msg{padding:10px 12px;border-radius:8px;margin:0 0 14px;font-size:.92rem}
 .msg.bad{background:var(--bad-bg);color:var(--bad)}.msg.ok{background:var(--ok-bg);color:var(--ok)}

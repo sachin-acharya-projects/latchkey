@@ -85,6 +85,9 @@ func TestCLIAgainstServer(t *testing.T) {
 	run(cmdGroups, "add", "family", "-name", "Family")
 	run(cmdUsers, "add", "alice", "-email", "alice@example.com", "-group", "family")
 	run(cmdUsers, "add", "bob")
+	if got := run(cmdGroups, "members", "family"); !strings.Contains(got, "alice") {
+		t.Fatalf("groups members:\n%s", got)
+	}
 	if got := run(cmdUsers, "list"); !strings.Contains(got, "alice@example.com") || !strings.Contains(got, "USERNAME") {
 		t.Fatalf("users list:\n%s", got)
 	}

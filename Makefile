@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 	-X github.com/sachin-acharya-projects/latchkey/internal/version.Commit=$(COMMIT) \
 	-X github.com/sachin-acharya-projects/latchkey/internal/version.Date=$(DATE)
 
-.PHONY: build test cover bench lint vet vuln fmt tidy clean
+.PHONY: build test cover bench lint vet vuln fmt tidy clean images console e2e
 
 build:            ## build bin/latch
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/latch ./cmd/latch
@@ -38,3 +38,17 @@ tidy:
 
 clean:
 	rm -rf bin coverage.out
+
+images:           ## container images: latchkey:dev and latchkey-console:dev
+	docker build -t latchkey:dev .
+	docker build -t latchkey-console:dev console
+
+console:          ## type-check and build the admin console
+	cd console && pnpm install --frozen-lockfile && pnpm run check && pnpm run build
+
+e2e: images       ## real-browser end-to-end test (needs Google Chrome)
+	test -f deploy/test-stack/master_key || head -c 32 /dev/urandom | base64 > deploy/test-stack/master_key
+	docker compose -f deploy/test-stack/compose.yml down -v
+	docker compose -f deploy/test-stack/compose.yml up -d
+	sleep 5
+	cd e2e && pnpm install --frozen-lockfile && pnpm test; status=$$?; cd .. && docker compose -f deploy/test-stack/compose.yml down -v; exit $$status

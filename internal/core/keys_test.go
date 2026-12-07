@@ -57,3 +57,20 @@ func TestEnsureBuiltinsIsQuietWhenUnchanged(t *testing.T) {
 		t.Fatalf("a restart with unchanged built-in roles wrote %d audit events", after-before)
 	}
 }
+
+// A grant made by another process (here: a second Service on the same
+// database, like the CLI) must be seen by IsAdmin at once.
+func TestIsAdminSeesChangesFromOtherProcesses(t *testing.T) {
+	e := setup(t)
+	if err := e.svc.EnsureBuiltins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cli := New(e.st, e.svc.realm, nil) // no reload hook: like a separate process
+	u, _, err := cli.CreateOwner(ctx, Actor{ID: "cli"}, "sachin", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if admin, err := e.dec.IsAdmin(ctx, u.ID); err != nil || !admin {
+		t.Fatalf("owner created by another process must count as admin immediately: %v %v", admin, err)
+	}
+}

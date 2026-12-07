@@ -36,7 +36,7 @@ Triggers: brute-force threshold, login from a new device, login from a new zone 
 
 ## Hardening defaults
 - Container: distroless, non-root UID, read-only root filesystem, no shell, `cap_drop: ALL`.
-- HTTP headers: strict CSP (nonce-based, which is possible with static Svelte), HSTS (handled by Caddy), `X-Frame-Options: DENY` and `frame-ancestors 'none'`, `Referrer-Policy: no-referrer` on the login pages.
+- HTTP headers: strict CSP (nonce-based, which is possible with static Svelte), HSTS (handled by Caddy), `X-Frame-Options: DENY` and `frame-ancestors 'none'`, `Referrer-Policy: same-origin` on the login pages (not `no-referrer`: with it, Chrome sends `Origin: null` on our own form posts and the CSRF check rejects them; found by the browser test).
 - CSRF: double-submit tokens on all cookie-authenticated mutating requests.
 - Break-glass: a sealed local `owner` account that can be used only from the CLI or a LAN zone, protected by a passkey. Using it triggers alerts.
 
