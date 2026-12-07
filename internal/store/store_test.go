@@ -443,3 +443,46 @@ func TestAuditChainConcurrentWriters(t *testing.T) {
 		}
 	})
 }
+
+// Several processes migrating a fresh database at once (the server starting
+// while `latch admin create-owner` runs) must not race on CREATE TABLE.
+func TestConcurrentMigrations(t *testing.T) {
+	dsn := os.Getenv("LATCH_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("needs LATCH_TEST_POSTGRES_DSN")
+	}
+	admin, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close() }()
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	schema := "m_" + hex.EncodeToString(b)
+	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = admin.ExecContext(ctx, "DROP SCHEMA "+schema+" CASCADE") }()
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	const n = 16
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			s, err := Open(ctx, dsn+sep+"search_path="+schema)
+			if err != nil {
+				errs <- err
+				return
+			}
+			defer func() { _ = s.Close() }()
+			errs <- s.Migrate(ctx)
+		}()
+	}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent migrate: %v", err)
+		}
+	}
+}

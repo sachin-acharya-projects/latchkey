@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
 
 //go:embed migrations/*.sql
@@ -55,11 +56,18 @@ func (s *Store) provider() (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := goose.DialectPostgres
 	if s.dialect == SQLite {
-		d = goose.DialectSQLite3
+		// One connection: migrations are already serialized.
+		return goose.NewProvider(goose.DialectSQLite3, s.db, fsys)
 	}
-	return goose.NewProvider(d, s.db, fsys)
+	// Postgres: several processes (the server, `latch admin …` via docker
+	// exec, a second instance) may start at once. An advisory lock makes them
+	// migrate one after another instead of racing on CREATE TABLE.
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return nil, err
+	}
+	return goose.NewProvider(goose.DialectPostgres, s.db, fsys, goose.WithSessionLocker(locker))
 }
 
 // Migrate applies all pending migrations and makes sure the default realm
