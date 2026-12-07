@@ -3,10 +3,12 @@ name: lk-e2e
 services:
   caddy:
     image: caddy:2
+    container_name: latchkey-test-caddy
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
     ports: ["127.0.0.1:58083:80"]
   latchkey:
     image: latchkey:dev
+    container_name: latchkey-test
     read_only: true
     environment:
       LATCH_SECURITY_MASTER_KEY_FILE: /run/secrets/master_key
@@ -16,6 +18,7 @@ services:
     volumes: ["lkdata:/var/lib/latchkey"]
   console:
     image: latchkey-console:dev
+    container_name: latchkey-console-test
     read_only: true
     tmpfs: [/tmp]
 secrets:

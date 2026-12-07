@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 	-X github.com/sachin-acharya-projects/latchkey/internal/version.Commit=$(COMMIT) \
 	-X github.com/sachin-acharya-projects/latchkey/internal/version.Date=$(DATE)
 
-.PHONY: build test cover bench lint vet vuln fmt tidy clean images console e2e
+.PHONY: build test cover bench lint vet vuln fmt tidy clean images console e2e push
 
 build:            ## build bin/latch
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/latch ./cmd/latch
@@ -52,3 +52,11 @@ e2e: images       ## real-browser end-to-end test (needs Google Chrome)
 	docker compose -f deploy/test-stack/compose.yml up -d
 	sleep 5
 	cd e2e && pnpm install --frozen-lockfile && pnpm test; status=$$?; cd .. && docker compose -f deploy/test-stack/compose.yml down -v; exit $$status
+
+TAG ?= 0.1.0
+push:             ## build and push both images: make push REGISTRY=registry.example.com [TAG=0.1.0]
+	@test -n "$(REGISTRY)" || (echo "set REGISTRY, e.g. make push REGISTRY=registry.example.com"; exit 1)
+	docker build -t $(REGISTRY)/latchkey:$(TAG) --build-arg VERSION=$(TAG) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) .
+	docker build -t $(REGISTRY)/latchkey-console:$(TAG) console
+	docker push $(REGISTRY)/latchkey:$(TAG)
+	docker push $(REGISTRY)/latchkey-console:$(TAG)

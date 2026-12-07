@@ -1,6 +1,8 @@
 # 13: Operations
 
 ## Deployment in server-configs
+**Ready-made:** `deploy/server-configs/0001-add-latchkey.patch` adds everything below (side by side with Authentik on `auth2.<domain>`, containers `latchkey` and `latchkey-console`) plus a runbook (`docs/latchkey.md` in server-configs). Apply it on a branch: `git switch -c feat/latchkey && git am <path>/0001-add-latchkey.patch`.
+
 Verified on 2026-12-05 against `~/Desktop/project-list/server-configs`. Latchkey follows the conventions every other service there uses:
 - The DB name and user come from `services.conf`, which `make init` turns into `services.env`.
 - Each secret is a file in `secrets/`, mounted at `/run/secrets/<name>`.

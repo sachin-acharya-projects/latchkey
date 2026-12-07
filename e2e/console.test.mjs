@@ -10,7 +10,6 @@ import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.LATCH_E2E_URL ?? 'http://localhost:58083';
 const SHOTS = process.env.LATCH_E2E_SHOTS ?? 'screenshots';
-const COMPOSE = ['compose', '-f', '../deploy/test-stack/compose.yml'];
 mkdirSync(SHOTS, { recursive: true });
 
 function totp(secret, t = Date.now()) {
@@ -34,7 +33,7 @@ async function clickText(page, selector, text) {
 test('console end to end', { timeout: 180_000 }, async () => {
   let page;
   // Bootstrap the owner the way an admin would on the server.
-  execFileSync('docker', [...COMPOSE, 'exec', '-T', 'latchkey', '/latch', 'admin', 'create-owner', '-username', 'sachin'],
+  execFileSync('docker', ['exec', '-i', 'latchkey-test', '/latch', 'admin', 'create-owner', '-username', 'sachin'],
     { input: 'owner passphrase here\n' });
 
   const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
