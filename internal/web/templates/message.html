@@ -1,4 +1,5 @@
 {{define "content"}}
+{{template "logo"}}
 <h1>{{.Heading}}</h1>
 <p class="sub">{{.Body}}</p>
 {{if .Next}}<a class="btn" href="{{.Next}}">{{if .NextLabel}}{{.NextLabel}}{{else}}Continue{{end}}</a>{{end}}

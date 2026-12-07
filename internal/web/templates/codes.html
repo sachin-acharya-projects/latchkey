@@ -1,6 +1,7 @@
 {{define "content"}}
+{{template "logo"}}
 <h1>Save your recovery codes</h1>
-<p class="sub">Each code works once, if you lose your phone. Store them in your password manager now; they will not be shown again.</p>
+<p class="sub">Each code works once if you lose your phone. Store them in your password manager — they won't be shown again.</p>
 <div class="codes mono">{{range .Codes}}<span>{{.}}</span>{{end}}</div>
-<a class="btn" href="{{.Next}}">I saved them, continue</a>
+<a class="btn" href="{{.Next}}">I saved them</a>
 {{end}}

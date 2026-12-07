@@ -26,6 +26,15 @@ export function signIn() {
   location.assign('/login?rd=' + encodeURIComponent(location.pathname + location.search));
 }
 
+/** Uploads a file as the raw request body (profile pictures). */
+export async function upload(path: string, file: Blob): Promise<void> {
+  const res = await fetch('/api/v1' + path, { method: 'PUT', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, body: file });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError({ status: res.status, title: data.title ?? `HTTP ${res.status}`, ...data });
+  }
+}
+
 async function call<T>(method: string, path: string, body?: unknown, query?: Record<string, string>): Promise<T> {
   const qs = query ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '')) : '';
   const res = await fetch('/api/v1' + path + qs, {
@@ -53,10 +62,10 @@ export const api = {
 };
 
 // ---- types (mirror api/openapi.yaml) ----
-export type Me = { principal: string; username?: string; display_name?: string; csrf?: string; acr?: string };
+export type Me = { principal: string; user_id?: string; username?: string; display_name?: string; avatar_url?: string; csrf?: string; acr?: string };
 export type User = {
-  id: string; username: string; email: string | null; display_name: string; status: string;
-  last_login_at: string | null; version: number; created_at: string;
+  id: string; username: string; email: string | null; display_name: string; given_name: string; family_name: string;
+  status: string; last_login_at: string | null; avatar_url: string | null; version: number; created_at: string;
 };
 export type Group = { id: string; slug: string; name: string; description: string; parent?: string; version: number };
 export type Role = { slug: string; name: string; description: string; actions: string[]; default: boolean };
@@ -67,7 +76,7 @@ export type App = {
 export type Zone = { slug: string; name: string; cidrs: string[]; version: number };
 export type MatrixGrant = { id: string; roles: string[]; effect: string; conditions?: Record<string, unknown>; expires_at?: string };
 export type MatrixRow = {
-  id: string; name: string; members?: number; status?: string; groups?: string[];
+  id: string; name: string; display_name?: string; avatar_url?: string; members?: number; status?: string; groups?: string[];
   grants: Record<string, MatrixGrant[]>; access?: Record<string, string[]>;
 };
 export type Matrix = { apps: { slug: string; name: string }[]; groups: MatrixRow[]; users: MatrixRow[]; custom_policies: number };
@@ -100,13 +109,14 @@ const eventText: Record<string, string> = {
   'policy.deleted': 'deleted a policy', 'zone.created': 'added a network zone', 'zone.updated': 'changed a network zone',
   'api_key.created': 'created an API key', 'api_key.revoked': 'revoked an API key', 'credential.password_set': 'set a password',
   'credential.totp_added': 'turned on two-step verification', 'credential.recovery_codes_created': 'created recovery codes',
-  'credential.passkey_added': 'added a passkey', 'credential.removed': 'removed a sign-in method', 'keys.rotated': 'rotated signing keys',
+  'credential.passkey_added': 'added a passkey', 'user.avatar_set': 'changed a profile photo', 'user.avatar_removed': 'removed a profile photo',
+'group.updated': 'edited a group', 'service_account.created': 'added a service account', 'credential.removed': 'removed a sign-in method', 'keys.rotated': 'rotated signing keys',
   'security.refresh_token_reuse': 'reused a refresh token (possible theft — sessions revoked)', 'security.passkey_clone_suspected': 'used a possibly cloned passkey'
 };
 
 /** Describes an audit event as a short sentence; names come from the map. */
 export function describeEvent(e: AuditEvent, names: Record<string, string> = {}): string {
-  const who = e.actor.startsWith('user:') ? (names[e.actor.slice(5)] ?? 'someone') : e.actor === 'cli' ? 'the CLI' : e.actor === 'system' ? 'Latchkey' : e.actor;
+  const who = e.actor.startsWith('user:') ? (names[e.actor.slice(5)] ?? 'someone') : e.actor === 'cli' ? 'The CLI' : e.actor === 'system' ? 'Latchkey' : e.actor;
   const what = eventText[e.action] ?? e.action;
   const d = e.data ?? {};
   const detail = (d.username ?? d.slug ?? d.app ?? d.label ?? d.group ?? '') as string;

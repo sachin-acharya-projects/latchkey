@@ -1,15 +1,18 @@
 {{define "content"}}
-<h1>{{if .StepUp}}Confirm it's you{{else}}Sign in{{end}}</h1>
-<p class="sub">{{if .StepUp}}This action needs a fresh sign-in.{{else}}Use your Latchkey account.{{end}}</p>
+{{template "logo"}}
+<h1>{{if .StepUp}}Confirm it's you{{else}}Sign in to Latchkey{{end}}</h1>
+<p class="sub">{{if .StepUp}}This needs a fresh sign-in.{{else}}One account for all your services.{{end}}</p>
+{{template "messages" .}}
 <form method="post" action="/login">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="rd" value="{{.RD}}">
 {{if .StepUp}}<input type="hidden" name="stepup" value="1">{{end}}
 <label for="u">Username</label>
-<input id="u" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required value="{{.Username}}" {{if not .Username}}autofocus{{end}}>
+<input id="u" name="username" type="text" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" required value="{{.Username}}" {{if not .Username}}autofocus{{end}}>
 <label for="p">Password</label>
 <input id="p" name="password" type="password" autocomplete="current-password" required {{if .Username}}autofocus{{end}}>
 {{if not .StepUp}}<label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in for 30 days</label>{{end}}
 <button type="submit">Continue</button>
 </form>
-{{if .Passkeys}}<button type="button" class="secondary" data-passkey="signin" data-rd="{{.RD}}"{{if .StepUp}} data-stepup="1"{{end}} hidden>Sign in with a passkey</button>{{end}}
+{{if .Passkeys}}<div class="divider" data-passkey-only hidden>or</div>
+<button type="button" class="secondary" data-passkey="signin" data-rd="{{.RD}}"{{if .StepUp}} data-stepup="1"{{end}} hidden>{{template "keyicon"}} Sign in with a passkey</button>{{end}}
 {{end}}

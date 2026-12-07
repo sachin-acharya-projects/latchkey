@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -25,7 +27,10 @@ func (s *Server) register() {
 		out := map[string]any{"principal": m.principal, "scopes": m.scopes, "ip": m.ip.String()}
 		if id, ok := strings.CutPrefix(m.principal, "user:"); ok {
 			if u, err := s.svc.GetUser(r.Context(), id); err == nil {
-				out["username"], out["display_name"] = u.Username, u.DisplayName
+				out["username"], out["display_name"], out["user_id"] = u.Username, u.DisplayName, u.ID
+				if a := core.AvatarURL(u); a != "" {
+					out["avatar_url"] = a
+				}
 			}
 		}
 		if m.session != nil {
@@ -148,6 +153,45 @@ func (s *Server) register() {
 			return
 		}
 		s.noContent(w, r, s.auth.RemoveCredential(r.Context(), s.actor(r), id, cred))
+	})
+	s.handle("GET "+v1+"/users/{id}/avatar", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if "user:"+id != meta(r).principal && !s.allow(w, r, act+"users.read", res("users", id)) {
+			return
+		}
+		img, at, err := s.svc.Avatar(r.Context(), id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		etag := fmt.Sprintf(`"%d"`, at.UnixNano())
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(img)
+	})
+	s.handle("PUT "+v1+"/users/{id}/avatar", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if "user:"+id != meta(r).principal && !s.allow(w, r, act+"users.write", res("users", id)) {
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, core.MaxAvatarUpload+1))
+		if err != nil || len(data) > core.MaxAvatarUpload {
+			problem(w, http.StatusRequestEntityTooLarge, "Image too large", "Use an image of at most 5 MB.", nil)
+			return
+		}
+		s.noContent(w, r, s.svc.SetAvatar(r.Context(), s.actor(r), id, data))
+	})
+	s.handle("DELETE "+v1+"/users/{id}/avatar", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if "user:"+id != meta(r).principal && !s.allow(w, r, act+"users.write", res("users", id)) {
+			return
+		}
+		s.noContent(w, r, s.svc.RemoveAvatar(r.Context(), s.actor(r), id))
 	})
 	s.handle("GET "+v1+"/users/{id}/groups", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")

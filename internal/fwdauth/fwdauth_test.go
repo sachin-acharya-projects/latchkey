@@ -240,7 +240,7 @@ func TestForwardAuthJourney(t *testing.T) {
 	}
 }
 
-var secretRe = regexp.MustCompile(`<code>([A-Z2-7]{32})</code>`)
+var secretRe = regexp.MustCompile(`<code[^>]*>([A-Z2-7]{32})</code>`)
 
 func TestAdminsMustEnrollMFA(t *testing.T) {
 	r := newRig(t)
@@ -274,7 +274,7 @@ func TestAdminsMustEnrollMFA(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("continue: %d", res.StatusCode)
 	}
-	if _, body := r.get(b, "/account"); !strings.Contains(body, "Two-step</dt><dd>On") {
+	if _, body := r.get(b, "/account"); !strings.Contains(body, `Two-step verification</span><span class="v">On`) {
 		t.Fatalf("account after enrollment:\n%s", body)
 	}
 

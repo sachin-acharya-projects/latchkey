@@ -1,6 +1,8 @@
 {{define "content"}}
+{{template "logo"}}
 <h1>Two-step verification</h1>
 <p class="sub">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+{{template "messages" .}}
 <form method="post" action="/login/mfa">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="c">Code</label>

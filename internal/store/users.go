@@ -25,20 +25,21 @@ type User struct {
 	LastLoginAt    *time.Time
 	DisabledReason *string
 	ManagedBy      *string
+	AvatarAt       *time.Time // nil = no profile picture
 	Version        int
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
 
 const userCols = `id, realm_id, username, username_key, email, email_key, email_verified, display_name,
-	given_name, family_name, status, attributes, last_login_at, disabled_reason, managed_by, version, created_at, updated_at`
+	given_name, family_name, status, attributes, last_login_at, disabled_reason, managed_by, version, created_at, updated_at, avatar_at`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var attrs JSON[map[string]any]
 	err := row.Scan(&u.ID, &u.RealmID, &u.Username, &u.UsernameKey, &u.Email, &u.EmailKey, &u.EmailVerified,
 		&u.DisplayName, &u.GivenName, &u.FamilyName, &u.Status, &attrs, &u.LastLoginAt, &u.DisabledReason,
-		&u.ManagedBy, &u.Version, &u.CreatedAt, &u.UpdatedAt)
+		&u.ManagedBy, &u.Version, &u.CreatedAt, &u.UpdatedAt, &u.AvatarAt)
 	if attrs.V == nil {
 		attrs.V = map[string]any{}
 	}
@@ -55,7 +56,7 @@ func (q *Queries) CreateUser(ctx context.Context, u *User) error {
 		u.Attributes = map[string]any{}
 	}
 	u.CreatedAt, u.UpdatedAt, u.Version = q.now(), q.now(), 1
-	_, err := q.q.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+	_, err := q.q.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NULL)`,
 		u.ID, u.RealmID, u.Username, u.UsernameKey, u.Email, u.EmailKey, u.EmailVerified, u.DisplayName,
 		u.GivenName, u.FamilyName, u.Status, J(u.Attributes), utc(u.LastLoginAt), u.DisabledReason, u.ManagedBy,
 		u.Version, u.CreatedAt, u.UpdatedAt)
@@ -128,4 +129,32 @@ func (q *Queries) staleOrMissing(ctx context.Context, table, realm, id string, e
 		return ErrNotFound
 	}
 	return ErrStale
+}
+
+// PutAvatar stores a user's (already normalized) profile picture.
+func (q *Queries) PutAvatar(ctx context.Context, userID string, image []byte) error {
+	now := q.now()
+	if _, err := q.q.ExecContext(ctx, `INSERT INTO user_avatars (user_id, image, updated_at) VALUES ($1,$2,$3)
+		ON CONFLICT (user_id) DO UPDATE SET image=excluded.image, updated_at=excluded.updated_at`, userID, image, now); err != nil {
+		return mapErr(err)
+	}
+	res, err := q.q.ExecContext(ctx, `UPDATE users SET avatar_at=$1 WHERE id=$2`, now, userID)
+	return checkOne(res, err, false)
+}
+
+// GetAvatar returns a user's picture and when it changed.
+func (q *Queries) GetAvatar(ctx context.Context, userID string) ([]byte, time.Time, error) {
+	var img []byte
+	var at time.Time
+	err := q.q.QueryRowContext(ctx, `SELECT image, updated_at FROM user_avatars WHERE user_id=$1`, userID).Scan(&img, &at)
+	return img, at, mapErr(err)
+}
+
+// DeleteAvatar removes a user's picture.
+func (q *Queries) DeleteAvatar(ctx context.Context, userID string) error {
+	if _, err := q.q.ExecContext(ctx, `DELETE FROM user_avatars WHERE user_id=$1`, userID); err != nil {
+		return mapErr(err)
+	}
+	_, err := q.q.ExecContext(ctx, `UPDATE users SET avatar_at=NULL WHERE id=$1`, userID)
+	return mapErr(err)
 }

@@ -10,7 +10,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -94,6 +96,9 @@ func New(cfg Config, svc *core.Service, auth *core.Auth, dec *core.Decider, flow
 	s.mux.HandleFunc("GET /account/recovery", s.recoveryPage)
 	s.mux.HandleFunc("POST /account/recovery", s.recoverySubmit)
 	s.mux.HandleFunc("POST /account/signout-everywhere", s.signOutEverywhere)
+	s.mux.HandleFunc("GET /account/avatar", s.avatarGet)
+	s.mux.HandleFunc("POST /account/avatar", s.avatarSet)
+	s.mux.HandleFunc("POST /account/avatar/remove", s.avatarRemove)
 	s.mux.HandleFunc("POST /login/passkey/options", s.passkeyLoginOptions)
 	s.mux.HandleFunc("POST /login/passkey/verify", s.passkeyLoginVerify)
 	s.mux.HandleFunc("GET /account/passkeys", s.passkeysPage)
@@ -138,6 +143,7 @@ type view struct {
 	User                                     core.User
 	HasMFA                                   bool
 	Sessions                                 int
+	AvatarURL, Initials                      string
 	Passkeys                                 bool // passkeys enabled on this server
 	PasskeyCount                             int
 	Creds                                    []core.CredentialInfo
@@ -570,8 +576,15 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, u core.Us
 	}
 	sessions, _ := s.auth.Sessions(r.Context(), u.ID)
 	pkCount, _ := s.auth.PasskeyCount(r.Context(), u.ID)
-	s.render(w, r, "account", 200, view{Title: "Your account", User: u, HasMFA: hasMFA || pkCount > 0, Sessions: len(sessions),
-		PasskeyCount: pkCount, Notice: notice})
+	v := view{Title: "Your account", User: u, HasMFA: hasMFA || pkCount > 0, Sessions: len(sessions), PasskeyCount: pkCount,
+		Notice: notice, Initials: initials(u)}
+	if u.AvatarAt != nil {
+		v.AvatarURL = fmt.Sprintf("/account/avatar?v=%d", u.AvatarAt.Unix())
+	}
+	if strings.HasPrefix(notice, "!") {
+		v.Notice, v.Error = "", notice[1:]
+	}
+	s.render(w, r, "account", 200, v)
 }
 
 func (s *Server) accountMFAPage(w http.ResponseWriter, r *http.Request) {
@@ -702,4 +715,96 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("web: request failed", "path", r.URL.Path, "err", err)
 	s.render(w, r, "message", http.StatusInternalServerError, view{Title: "Error", Heading: "Something went wrong",
 		Body: "Please try again in a moment.", Next: "/login"})
+}
+
+// initials for the account page's placeholder picture.
+func initials(u core.User) string {
+	name := u.DisplayName
+	if name == "" {
+		name = u.Username
+	}
+	out := ""
+	for _, w := range strings.Fields(name) {
+		for _, r := range w {
+			out += strings.ToUpper(string(r))
+			break
+		}
+		if len([]rune(out)) == 2 {
+			break
+		}
+	}
+	return out
+}
+
+func (s *Server) avatarGet(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.session(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	img, at, err := s.svc.Avatar(r.Context(), sess.UserID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, at.UnixNano()))
+	_, _ = w.Write(img)
+}
+
+func (s *Server) avatarSet(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, core.MaxAvatarUpload+64<<10)
+	_, u, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseMultipartForm(core.MaxAvatarUpload); err != nil {
+		s.renderAccount(w, r, u, "!That file is too large. Use an image of at most 5 MB.")
+		return
+	}
+	if !s.checkCSRF(r) {
+		s.badCSRF(w, r)
+		return
+	}
+	f, _, err := r.FormFile("photo")
+	if err != nil {
+		s.renderAccount(w, r, u, "!Choose an image first.")
+		return
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, core.MaxAvatarUpload+1))
+	if err != nil || len(data) > core.MaxAvatarUpload {
+		s.renderAccount(w, r, u, "!That file is too large. Use an image of at most 5 MB.")
+		return
+	}
+	err = s.svc.SetAvatar(r.Context(), s.actor(r, "user:"+u.ID), u.ID, data)
+	var v *core.ValidationError
+	if errors.As(err, &v) {
+		s.renderAccount(w, r, u, "!"+v.Fields[0].Message)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	u, _ = s.svc.GetUser(r.Context(), u.ID)
+	s.renderAccount(w, r, u, "Photo updated.")
+}
+
+func (s *Server) avatarRemove(w http.ResponseWriter, r *http.Request) {
+	_, u, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	if !s.checkCSRF(r) {
+		s.badCSRF(w, r)
+		return
+	}
+	if err := s.svc.RemoveAvatar(r.Context(), s.actor(r, "user:"+u.ID), u.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	u, _ = s.svc.GetUser(r.Context(), u.ID)
+	s.renderAccount(w, r, u, "Photo removed.")
 }

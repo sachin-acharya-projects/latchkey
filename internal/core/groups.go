@@ -180,6 +180,7 @@ type Member struct {
 	Username    string  `json:"username"`
 	DisplayName string  `json:"display_name"`
 	Status      string  `json:"status"`
+	AvatarURL   string  `json:"avatar_url,omitempty"`
 	ExpiresAt   *string `json:"expires_at"`
 }
 
@@ -200,7 +201,7 @@ func (s *Service) GroupMembers(ctx context.Context, slug string) ([]Member, erro
 		if err != nil {
 			continue
 		}
-		mm := Member{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Status: u.Status}
+		mm := Member{UserID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Status: u.Status, AvatarURL: AvatarURL(u)}
 		if m.ExpiresAt != nil {
 			t := m.ExpiresAt.UTC().Format(time.RFC3339)
 			mm.ExpiresAt = &t

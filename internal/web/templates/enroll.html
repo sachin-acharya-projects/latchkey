@@ -1,8 +1,11 @@
 {{define "content"}}
+{{template "logo"}}
 <h1>Set up two-step verification</h1>
-<p class="sub">{{if .Forced}}Administrators must use a second factor. {{end}}Scan this code with an authenticator app (Aegis, 2FAS, Google Authenticator, Bitwarden…), then enter the 6-digit code it shows.</p>
+<p class="sub">{{if .Forced}}Administrators need a second step. {{end}}Scan with an authenticator app (Aegis, 2FAS, Bitwarden…), then enter the code it shows.</p>
+{{template "messages" .}}
 <img class="qr" src="{{.QR}}" alt="QR code for your authenticator app">
-<p class="sub">Can't scan? Enter this key: <code>{{.Secret}}</code></p>
+<p class="sub tight">Can't scan? Enter this key instead:</p>
+<code class="key">{{.Secret}}</code>
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="cred" value="{{.CredID}}">
 <label for="c">Code from the app</label>

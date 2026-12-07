@@ -54,6 +54,10 @@ Each phase ends with a usable product state and its acceptance criteria. Estimat
 - `gt auth login`, `gt` API calls, `git clone/push` over HTTPS and `docker login` all work against gated apps with no extra app objects.
 - Can run in place of Authentik on the home server for all 12 forward-auth services and the OIDC apps.
 
+## 0.2.0 (2026-12-08): design pass and profile photos
+- [x] Console and sign-in pages redesigned in an Apple-style system: system font, spacing scale, grouped inset lists, translucent sidebar with colour-tile icons, rounded line-icon set, sheets, segmented controls, dark mode, phone layout (no sideways scrolling, checked in the browser test).
+- [x] Full names (first and last) and **profile photos**: uploads are cropped, resized to 256×256 and re-encoded, which drops metadata. API `GET/PUT/DELETE /users/{id}/avatar`, CLI `latch users avatar USER -f photo.jpg`, console, and self-service on the account page. Initials on a per-person colour when there is no photo.
+
 ## P2: Make it easy (about 3–4 weeks)
 - [ ] Blueprint engine, the built-in blueprints, and the 3-step add-app wizard with setup snippets.
 - [ ] Access profiles (linked and copied) and invite templates with invite links and QR codes.

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
@@ -18,14 +19,20 @@ type userOut struct {
 	Status        string         `json:"status"`
 	Attributes    map[string]any `json:"attributes"`
 	LastLoginAt   *string        `json:"last_login_at"`
+	AvatarURL     *string        `json:"avatar_url"` // nil = no picture (show initials)
 	Version       int            `json:"version"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
 func toUser(u core.User) userOut {
+	var avatar *string
+	if u.AvatarAt != nil {
+		a := fmt.Sprintf("/api/v1/users/%s/avatar?v=%d", u.ID, u.AvatarAt.Unix())
+		avatar = &a
+	}
 	return userOut{u.ID, u.Username, u.Email, u.EmailVerified, u.DisplayName, u.GivenName, u.FamilyName, u.Status,
-		u.Attributes, ts(u.LastLoginAt), u.Version, u.CreatedAt, u.UpdatedAt}
+		u.Attributes, ts(u.LastLoginAt), avatar, u.Version, u.CreatedAt, u.UpdatedAt}
 }
 
 type groupOut struct {

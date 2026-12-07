@@ -53,7 +53,7 @@ e2e: images       ## real-browser end-to-end test (needs Google Chrome)
 	sleep 5
 	cd e2e && pnpm install --frozen-lockfile && pnpm test; status=$$?; cd .. && docker compose -f deploy/test-stack/compose.yml down -v; exit $$status
 
-TAG ?= 0.1.1
+TAG ?= 0.2.0
 push:             ## build and push both images: make push REGISTRY=registry.example.com [TAG=0.1.0]
 	@test -n "$(REGISTRY)" || (echo "set REGISTRY, e.g. make push REGISTRY=registry.example.com"; exit 1)
 	docker build -t $(REGISTRY)/latchkey:$(TAG) --build-arg VERSION=$(TAG) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) .

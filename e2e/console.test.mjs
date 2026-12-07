@@ -62,34 +62,48 @@ test('console end to end', { timeout: 180_000 }, async () => {
     await page.type('input[name=code]', totp(secret));
     await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
     assert.equal((await page.$$('.codes span')).length, 10, 'recovery codes shown');
-    await Promise.all([page.waitForNavigation(), clickText(page, 'a', 'I saved them, continue')]);
+    await Promise.all([page.waitForNavigation(), clickText(page, 'a', 'I saved them')]);
 
     // 2. Console home.
     await page.waitForSelector('h1');
-    assert.match(await page.$eval('h1', (e) => e.textContent), /Hello, sachin/);
+    assert.match(await page.$eval('h1', (e) => e.textContent), /Good to see you, sachin/);
     await shot(page, '02-home');
 
     // 3. Add a person.
     await clickText(page, 'a', 'People');
-    await clickText(page, 'button', 'Add a person');
-    await page.type('#un', 'alice');
-    await page.type('#dn', 'Alice Doe');
+    await clickText(page, 'button', 'Add person');
+    await page.type('#fn', 'Alice');
+    await page.type('#ln', 'Doe');
+    assert.equal(await page.$eval('#un', (e) => e.value), 'alice', 'username suggested from the first name');
     await page.type('#em', 'alice@example.com');
     await page.type('#pw', 'correct horse battery');
     await shot(page, '03-add-person');
     await clickText(page, 'button', 'Add');
-    await page.waitForSelector('tbody td strong ::-p-text(Alice Doe)');
+    await page.waitForSelector('.item .title ::-p-text(Alice Doe)');
     await page.waitForSelector('dialog[open]', { hidden: true });
     await shot(page, '04-people');
 
     // Validation errors show next to the field.
-    await clickText(page, 'button', 'Add a person');
+    await clickText(page, 'button', 'Add person');
+    await page.type('#fn', 'Other');
+    await page.$eval('#un', (e) => { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.type('#un', 'ALICE');
     await clickText(page, 'button', 'Add');
-    await page.waitForSelector('.field-error');
-    assert.match(await page.$eval('.field-error', (e) => e.textContent), /taken/);
+    await page.waitForSelector('dialog[open] .error');
+    assert.match(await page.$eval('dialog[open] .error', (e) => e.textContent), /taken/);
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
+
+    // Profile photo: upload from the person's sheet.
+    await clickText(page, 'span', 'Alice Doe');
+    const file = await page.waitForSelector('dialog[open] input[type=file]');
+    await file.uploadFile(new URL('./fixtures/photo.png', import.meta.url).pathname);
+    await page.waitForSelector('dialog[open] img.avatar');
+    await page.waitForSelector('dialog[open] ::-p-text(Photo updated.)');
+    await shot(page, '04b-person');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { hidden: true });
+    await page.waitForSelector('.item img.avatar');
 
     // 4. A group with alice in it.
     await clickText(page, 'a', 'Groups');
@@ -97,19 +111,19 @@ test('console end to end', { timeout: 180_000 }, async () => {
     await page.type('#gn', 'Family');
     await clickText(page, 'button', 'Create');
     await page.waitForSelector('dialog[open]', { hidden: true });
-    await clickText(page, 'strong', 'Family');
+    await clickText(page, 'span', 'Family');
     await page.waitForSelector('select');
     const opt = await page.$eval('dialog[open] select', (s) => [...s.options].find((o) => o.text.includes('alice')).value);
     await page.select('dialog[open] select', opt);
     await clickText(page, 'button', 'Add');
-    await page.waitForSelector('dialog[open] td ::-p-text(@alice)');
+    await page.waitForSelector('dialog[open] .sub ::-p-text(@alice)');
     await shot(page, '05-group');
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
 
     // 5. A service; its sign-in setup opens right after.
-    await clickText(page, 'a', 'Apps');
-    await clickText(page, 'button', 'Add a service');
+    await clickText(page, 'a', 'Services');
+    await clickText(page, 'button', 'Add service');
     await page.type('#an', 'Jellyfin');
     await page.type('#ah', 'jellyfin.example.com');
     await page.type('#ac', 'Media');
@@ -117,7 +131,7 @@ test('console end to end', { timeout: 180_000 }, async () => {
     await page.waitForSelector('::-p-text(caddy.import: latchkey-auth)');
     await page.type('#ru', 'https://jellyfin.example.com/sso/OID/redirect/latchkey');
     await clickText(page, 'button', 'Set up single sign-on');
-    await page.waitForSelector('code.secret');
+    await page.waitForSelector('.copy.secret code');
     await shot(page, '06-app-signin');
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open]', { hidden: true });
@@ -135,8 +149,8 @@ test('console end to end', { timeout: 180_000 }, async () => {
     await shot(page, '08-matrix');
 
     // 7. Explain.
-    await clickText(page, 'button', "Why can or can't someone…?");
-    const alice = await page.$eval('#exu', (s) => [...s.options].find((o) => o.text === 'alice').value);
+    await clickText(page, 'button', 'Why…?');
+    const alice = await page.$eval('#exu', (s) => [...s.options].find((o) => o.text.includes('@alice')).value);
     await page.select('#exu', alice);
     await page.select('#exa', 'jellyfin');
     await page.waitForSelector('pre.explain');
@@ -162,16 +176,34 @@ test('console end to end', { timeout: 180_000 }, async () => {
     await shot(page, '11-login');
     await Promise.all([page.waitForNavigation(), page.click('button[data-passkey=signin]')]);
     await page.waitForSelector('h1');
-    assert.match(await page.$eval('.me', (e) => e.textContent), /signed in with passkey/);
+    assert.match(await page.$eval('.me', (e) => e.textContent), /Passkey/);
 
     // 9. Phone-sized screen.
     await page.setViewport({ width: 390, height: 800 });
     await new Promise((r) => setTimeout(r, 300)); // the sidebar animates out of view after the resize
     await page.waitForSelector('button.menu', { visible: true });
+    await shot(page, '12a-mobile');
+    const overflow = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      return [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > w + 1)
+        .slice(0, 5).map((e) => `${e.tagName}.${[...e.classList].join('.')} right=${Math.round(e.getBoundingClientRect().right)}`);
+    });
+    assert.deepEqual(overflow, [], `no sideways scrolling on phones (viewport 390px)`);
     await page.click('button.menu');
     await new Promise((r) => setTimeout(r, 400)); // let the slide-in finish
     assert.match(await page.$eval('aside', (e) => e.className), /open/, 'menu opens on phones');
     await shot(page, '12-mobile-menu');
+
+    // Dark mode (follows the device setting).
+    await page.setViewport({ width: 1280, height: 860 });
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+    await page.goto(`${BASE}/console/people`);
+    await page.waitForSelector('.item .title ::-p-text(Alice Doe)');
+    await shot(page, '13-dark-people');
+    await clickText(page, 'span', 'Alice Doe');
+    await page.waitForSelector('dialog[open] img.avatar');
+    await new Promise((r) => setTimeout(r, 400)); // sheet opening animation
+    await shot(page, '14-dark-person');
 
     assert.deepEqual(errors, [], 'no JavaScript errors in the browser');
     console.log('failed requests (all expected):', failed);

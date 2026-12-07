@@ -325,7 +325,9 @@ func cmdUsers(args []string) error {
 	case "add", "create":
 		fs := flag.NewFlagSet("users add", flag.ContinueOnError)
 		email := fs.String("email", "", "email address")
-		name := fs.String("name", "", "display name")
+		name := fs.String("name", "", "display name (default: first + last name)")
+		first := fs.String("first", "", "first (given) name")
+		last := fs.String("last", "", "last (family) name")
 		var groups multi
 		fs.Var(&groups, "group", "add to group (repeatable or comma-separated)")
 		usageFor(fs, "users add USERNAME [-email E] [-name N] [-group G]")
@@ -334,7 +336,11 @@ func cmdUsers(args []string) error {
 			return err
 		}
 		var u map[string]any
-		if err := c.do("POST", "/users", nil, map[string]any{"username": pos[0], "email": *email, "display_name": *name}, &u); err != nil {
+		if *name == "" {
+			*name = strings.TrimSpace(*first + " " + *last)
+		}
+		if err := c.do("POST", "/users", nil, map[string]any{"username": pos[0], "email": *email, "display_name": *name,
+			"given_name": *first, "family_name": *last}, &u); err != nil {
 			return err
 		}
 		for _, g := range groups {
@@ -389,6 +395,34 @@ func cmdUsers(args []string) error {
 				return err
 			}
 			return done("Password set for %s (their other sessions were signed out)", pos[0])
+		})
+	case "avatar", "photo":
+		fs := flag.NewFlagSet("users avatar", flag.ContinueOnError)
+		file := fs.String("f", "", "PNG, JPEG or WebP to use as the profile picture")
+		remove := fs.Bool("remove", false, "remove the profile picture")
+		usageFor(fs, "users avatar USER -f photo.jpg | -remove")
+		pos, err := parseFlags(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		return withUser(c, pos, func(id string) error {
+			if *remove {
+				if err := c.do("DELETE", "/users/"+id+"/avatar", nil, nil, nil); err != nil {
+					return err
+				}
+				return done("Removed the profile picture of %s", pos[0])
+			}
+			if *file == "" {
+				return errors.New("use -f FILE or -remove")
+			}
+			data, err := os.ReadFile(*file) //nolint:gosec // user-chosen file
+			if err != nil {
+				return err
+			}
+			if err := c.raw("PUT", "/users/"+id+"/avatar", "application/octet-stream", data); err != nil {
+				return err
+			}
+			return done("Set the profile picture of %s", pos[0])
 		})
 	case "credentials", "creds":
 		return withUser(c, args, func(id string) error {
@@ -479,7 +513,7 @@ func subcommand(args []string, def string) (string, []string) {
 // cliSubcommands lists every subcommand per command group. It drives the
 // "unknown command" help and the API/CLI parity test (openapi x-cli).
 var cliSubcommands = map[string][]string{
-	"users":    {"list", "get", "add", "set", "set-password", "credentials", "remove-credential", "disable", "lock", "enable", "delete"},
+	"users":    {"list", "get", "add", "set", "set-password", "avatar", "credentials", "remove-credential", "disable", "lock", "enable", "delete"},
 	"groups":   {"list", "members", "add", "set", "delete", "add-member", "remove-member"},
 	"apps":     {"list", "get", "add", "hosts", "role", "rules", "oidc", "delete"},
 	"zones":    {"list", "add", "set"},

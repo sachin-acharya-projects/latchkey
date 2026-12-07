@@ -26,13 +26,15 @@ type MatrixGrant struct {
 
 // MatrixRow is a group or user with its cells keyed by app slug.
 type MatrixRow struct {
-	ID      string                   `json:"id"`
-	Name    string                   `json:"name"`
-	Members int                      `json:"members,omitempty"`
-	Grants  map[string][]MatrixGrant `json:"grants"`           // direct grants
-	Access  map[string][]string      `json:"access,omitempty"` // users: effective roles
-	Groups  []string                 `json:"groups,omitempty"` // users: effective groups
-	Status  string                   `json:"status,omitempty"`
+	ID          string                   `json:"id"`
+	Name        string                   `json:"name"`                   // slug or username
+	DisplayName string                   `json:"display_name,omitempty"` // users: full name
+	AvatarURL   string                   `json:"avatar_url,omitempty"`
+	Members     int                      `json:"members,omitempty"`
+	Grants      map[string][]MatrixGrant `json:"grants"`           // direct grants
+	Access      map[string][]string      `json:"access,omitempty"` // users: effective roles
+	Groups      []string                 `json:"groups,omitempty"` // users: effective groups
+	Status      string                   `json:"status,omitempty"`
 }
 
 // Matrix is the who-can-use-what overview (the console's main screen).
@@ -122,7 +124,8 @@ func (s *Service) AccessMatrix(ctx context.Context) (Matrix, error) {
 		return Matrix{}, err
 	}
 	for _, u := range users {
-		row := MatrixRow{ID: u.ID, Name: u.Username, Status: u.Status, Grants: byPrincipal["user:"+u.ID], Access: map[string][]string{}}
+		row := MatrixRow{ID: u.ID, Name: u.Username, DisplayName: u.DisplayName, AvatarURL: AvatarURL(u), Status: u.Status,
+			Grants: byPrincipal["user:"+u.ID], Access: map[string][]string{}}
 		if row.Grants == nil {
 			row.Grants = map[string][]MatrixGrant{}
 		}

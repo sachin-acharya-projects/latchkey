@@ -2,14 +2,19 @@
   import { onMount } from 'svelte';
   import Modal from '#lib/Modal.svelte';
   import Status from '#lib/Status.svelte';
-  import { api, ApiError, type Group, type User, type Page } from '#lib/api.ts';
+  import Avatar from '#lib/Avatar.svelte';
+  import Icon from '#lib/Icon.svelte';
+  import { api, ApiError, type Group, type User, type Matrix, type Page } from '#lib/api.ts';
 
-  type Member = { user_id: string; username: string; display_name: string; status: string; expires_at: string | null };
+  type Member = { user_id: string; username: string; display_name: string; status: string; avatar_url?: string; expires_at: string | null };
   let groups = $state<Group[]>([]);
+  let counts = $state<Record<string, number>>({});
   let error = $state('');
   async function load() {
     try {
-      groups = (await api.get<Page<Group>>('/groups')).data;
+      const [g, m] = await Promise.all([api.get<Page<Group>>('/groups'), api.get<Matrix>('/access/matrix')]);
+      groups = g.data;
+      counts = Object.fromEntries(m.groups.map((r) => [r.id, r.members ?? 0]));
     } catch (e) {
       error = (e as Error).message;
     }
@@ -19,8 +24,8 @@
   let addOpen = $state(false);
   let form = $state({ name: '', slug: '', description: '', parent: '' });
   let addErr = $state<ApiError | null>(null);
-  const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
   let slugTouched = $state(false);
+  const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
   async function add() {
     addErr = null;
     try {
@@ -57,14 +62,16 @@
     pick = '';
     days = 0;
     await show(sel);
+    await load();
   }
   async function removeMember(m: Member) {
     if (!sel) return;
     await api.del(`/groups/${sel.slug}/members/${m.user_id}`);
     await show(sel);
+    await load();
   }
   async function del() {
-    if (!sel || !confirm(`Delete group ${sel.name}? Access given to the group is removed too.`)) return;
+    if (!sel || !confirm(`Delete the group ${sel.name}? Access given to the group is removed too.`)) return;
     try {
       await api.del('/groups/' + sel.slug);
       open = false;
@@ -75,70 +82,79 @@
   }
 </script>
 
-<div class="page-head">
-  <div><h1>Groups</h1><p>Give access to groups, then add people to them.</p></div>
-  <button type="button" onclick={() => (addOpen = true)}>New group</button>
-</div>
-{#if error}<div class="notice bad">{error}</div>{/if}
+<header class="page-head">
+  <div><h1>Groups</h1><p>Give access to a group once, then add people to it.</p></div>
+  <button type="button" onclick={() => (addOpen = true)}><Icon name="plus" size={17} stroke={2.2} /> New group</button>
+</header>
+{#if error}<div class="notice red">{error}</div>{/if}
 
-{#if groups.length === 0}
-  <div class="card empty"><strong>No groups yet</strong>Start with something like “Family” or “Guests”.</div>
-{:else}
-  <div class="grid">
-    {#each groups as g (g.id)}
-      <button type="button" class="card tile" onclick={() => show(g)}>
-        <strong>{g.name}</strong>
-        <span class="muted">{g.description || g.slug}</span>
-        {#if g.parent}<span class="badge">inside {g.parent}</span>{/if}
-      </button>
-    {/each}
-  </div>
-{/if}
+<div class="group">
+  {#each groups as g (g.id)}
+    <button type="button" class="item has-avatar" onclick={() => show(g)}>
+      <span class="gtile"><Icon name="people" size={20} stroke={2} /></span>
+      <span class="text"><span class="title">{g.name}</span><span class="sub">{g.description || 'group:' + g.slug}{g.parent ? ' · inside ' + g.parent : ''}</span></span>
+      <span class="meta">{counts[g.slug] ?? 0} member{counts[g.slug] === 1 ? '' : 's'}</span>
+      <span class="chev"><Icon name="chevron" size={16} /></span>
+    </button>
+  {:else}
+    <div class="empty"><Icon name="people" size={36} stroke={1.4} /><strong>No groups yet</strong>Start with something like “Family” or “Guests”.</div>
+  {/each}
+</div>
 
 <Modal title="New group" bind:open={addOpen}>
-  <form onsubmit={(e) => { e.preventDefault(); add(); }}>
-    <label for="gn">Name</label>
-    <input id="gn" required bind:value={form.name} oninput={() => { if (!slugTouched) form.slug = slugify(form.name); }} />
-    <label for="gs">ID <span class="hint">(used in rules and the CLI; can't be changed later)</span></label>
-    <input id="gs" bind:value={form.slug} oninput={() => (slugTouched = true)} />
-    {#if addErr?.field('slug')}<div class="field-error">{addErr.field('slug')}</div>{/if}
-    <label for="gd">Description <span class="hint">(optional)</span></label>
-    <input id="gd" bind:value={form.description} />
+  <form id="add-group" onsubmit={(e) => { e.preventDefault(); add(); }}>
+    <label class="field"><span>Name</span><input id="gn" required placeholder="Family" bind:value={form.name} oninput={() => { if (!slugTouched) form.slug = slugify(form.name); }} /></label>
+    <label class="field"><span>ID <span class="hint">used in rules and the CLI · can't be changed later</span></span><input id="gs" bind:value={form.slug} oninput={() => (slugTouched = true)} />
+      {#if addErr?.field('slug')}<span class="error">{addErr.field('slug')}</span>{/if}</label>
+    <label class="field"><span>Description <span class="hint">optional</span></span><input id="gd" bind:value={form.description} /></label>
     {#if groups.length}
-      <label for="gp">Inside another group <span class="hint">(optional; members also get that group's access)</span></label>
-      <select id="gp" bind:value={form.parent}><option value="">No</option>{#each groups.filter((x) => !x.parent) as p}<option value={p.slug}>{p.name}</option>{/each}</select>
-      {#if addErr?.field('parent')}<div class="field-error">{addErr.field('parent')}</div>{/if}
+      <label class="field"><span>Inside another group <span class="hint">members also get that group's access</span></span>
+        <select id="gp" bind:value={form.parent}><option value="">No</option>{#each groups.filter((x) => !x.parent) as p}<option value={p.slug}>{p.name}</option>{/each}</select>
+        {#if addErr?.field('parent')}<span class="error">{addErr.field('parent')}</span>{/if}</label>
     {/if}
-    <div class="row actions"><span class="spacer"></span><button class="ghost" type="button" onclick={() => (addOpen = false)}>Cancel</button><button>Create</button></div>
   </form>
+  {#snippet footer()}
+    <button class="secondary" type="button" onclick={() => (addOpen = false)}>Cancel</button>
+    <button type="submit" form="add-group">Create</button>
+  {/snippet}
 </Modal>
 
 <Modal title={sel?.name ?? ''} bind:open wide>
   {#if sel}
-    {#if msg}<p class="notice bad">{msg}</p>{/if}
-    <h2>Members</h2>
-    {#if members.length === 0}<p class="muted">Nobody in this group yet.</p>{/if}
-    <table><tbody>
-      {#each members as m}
-        <tr><td><strong>{m.display_name}</strong> <span class="faint">@{m.username}</span></td><td><Status status={m.status} /></td>
-          <td class="muted">{m.expires_at ? 'until ' + new Date(m.expires_at).toLocaleDateString() : ''}</td>
-          <td style="text-align:right"><button class="ghost small" type="button" onclick={() => removeMember(m)}>Remove</button></td></tr>
+    {#if msg}<div class="notice red">{msg}</div>{/if}
+    <h3>Members</h3>
+    <div class="group">
+      {#each members as m (m.user_id)}
+        <div class="item has-avatar">
+          <Avatar name={m.display_name || m.username} src={m.avatar_url} size={36} />
+          <span class="text"><span class="title">{m.display_name || m.username}</span><span class="sub">@{m.username}{m.expires_at ? ' · until ' + new Date(m.expires_at).toLocaleDateString() : ''}</span></span>
+          {#if m.status !== 'active'}<Status status={m.status} />{/if}
+          <button class="plain small" type="button" onclick={() => removeMember(m)}>Remove</button>
+        </div>
+      {:else}
+        <div class="item"><span class="secondary">Nobody in this group yet.</span></div>
       {/each}
-    </tbody></table>
+    </div>
     {#if candidates.length}
       <div class="row addm">
-        <select bind:value={pick} style="flex:1;min-width:180px"><option value="">Add a person…</option>{#each candidates as u}<option value={u.id}>{u.display_name} (@{u.username})</option>{/each}</select>
-        <input type="number" min="0" bind:value={days} style="width:90px" title="days (0 = permanent)" /><span class="muted">days</span>
+        <select bind:value={pick} aria-label="Person to add" style="flex:1;min-width:200px"><option value="">Add a person…</option>
+          {#each candidates as u}<option value={u.id}>{u.display_name || u.username} (@{u.username})</option>{/each}</select>
+        <label class="row days"><input type="number" min="0" bind:value={days} aria-label="Days (0 = permanent)" /><span class="secondary small">days</span></label>
         <button type="button" disabled={!pick} onclick={addMember}>Add</button>
       </div>
+      <p class="tertiary small">Days: leave 0 for permanent membership, or set e.g. 7 for a guest.</p>
     {/if}
-    <div class="row actions"><span class="faint">ID: <code>group:{sel.slug}</code></span><span class="spacer"></span><button class="danger" type="button" onclick={del}>Delete group</button></div>
+    <div class="row foot"><span class="tertiary small">ID <code>group:{sel.slug}</code></span><span class="spacer"></span>
+      <button class="destructive" type="button" onclick={del}><Icon name="trash" size={16} /> Delete group</button></div>
   {/if}
 </Modal>
 
 <style>
-  .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; color: var(--fg); font-weight: 400; background: var(--surface); border: 1px solid var(--line); }
-  .tile:hover { border-color: var(--accent); }
-  .addm { margin-top: 14px; }
-  .actions { margin-top: 20px; }
+  .gtile { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(180deg, #c77dff, var(--purple)); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .addm { margin-top: var(--s4); }
+  .days input { width: 72px; }
+  .days { gap: var(--s2); flex-wrap: nowrap; }
+  .foot { margin-top: var(--s8); }
+  p.small { margin-top: var(--s2); padding-left: 2px; }
 </style>

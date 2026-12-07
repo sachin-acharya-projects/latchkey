@@ -1,20 +1,25 @@
 {{define "content"}}
+<div class="profile">
+{{if .AvatarURL}}<img class="avatar" src="{{.AvatarURL}}" alt="">{{else}}<div class="avatar initials">{{.Initials}}</div>{{end}}
 <h1>{{.User.DisplayName}}</h1>
-<p class="sub">Signed in as <strong>{{.User.Username}}</strong></p>
-<dl>
-<dt>Email</dt><dd>{{if .User.Email}}{{.User.Email}}{{else}}—{{end}}</dd>
-<dt>Two-step</dt><dd>{{if .HasMFA}}On{{else}}Off{{end}}</dd>
-<dt>Passkeys</dt><dd>{{.PasskeyCount}}</dd>
-<dt>Sessions</dt><dd>{{.Sessions}} active</dd>
-</dl>
-<nav class="links">
-{{if not .HasMFA}}<a href="/account/mfa">Set up two-step verification</a>{{end}}
-{{if .Passkeys}}<a href="/account/passkeys">Passkeys</a>{{end}}
-<a href="/account/password">Change password</a>
-{{if .HasMFA}}<a href="/account/recovery">New recovery codes</a>{{end}}
-</nav>
+<p>@{{.User.Username}}{{if .User.Email}} · {{.User.Email}}{{end}}</p>
+<div class="photo-actions">
+<form method="post" action="/account/avatar" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>{{if .AvatarURL}}Change photo{{else}}Add a photo{{end}}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" data-autosubmit hidden></label>
+<noscript><button type="submit">Upload</button></noscript></form>
+{{if .AvatarURL}}<form method="post" action="/account/avatar/remove"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Remove</button></form>{{end}}
+</div>
+</div>
+{{template "messages" .}}
+<div class="list">
+{{if .Passkeys}}<a href="/account/passkeys"><span>Passkeys</span><span class="v">{{.PasskeyCount}} {{template "chev"}}</span></a>{{end}}
+<a href="/account/mfa"><span>Two-step verification</span><span class="v">{{if .HasMFA}}On{{else}}Off{{end}} {{template "chev"}}</span></a>
+<a href="/account/password"><span>Password</span><span class="v">Change {{template "chev"}}</span></a>
+{{if .HasMFA}}<a href="/account/recovery"><span>Recovery codes</span><span class="v">New {{template "chev"}}</span></a>{{end}}
+<div><span>Signed-in devices</span><span class="v">{{.Sessions}}</span></div>
+</div>
 <form method="post" action="/account/signout-everywhere"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<button class="secondary" type="submit">Sign out of all other sessions</button></form>
+<button class="secondary" type="submit">Sign out of other devices</button></form>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<button class="secondary" type="submit">Sign out</button></form>
+<button class="destructive mt" type="submit">Sign out</button></form>
 {{end}}

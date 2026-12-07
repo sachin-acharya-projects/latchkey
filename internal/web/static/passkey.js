@@ -46,6 +46,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
+      el.addEventListener("change", function () { if (el.files && el.files.length) el.form.submit(); });
+    });
+    document.querySelectorAll("[data-passkey-only]").forEach(function (el) { el.hidden = !supported(); });
     document.querySelectorAll("[data-passkey]").forEach(function (btn) {
       if (!supported()) { btn.hidden = true; return; }
       btn.hidden = false;

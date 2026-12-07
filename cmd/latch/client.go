@@ -174,3 +174,27 @@ func (c *apiClient) resolvePrincipal(ref string) (string, error) {
 }
 
 func newClientHTTP() *http.Client { return &http.Client{Timeout: 30 * time.Second} }
+
+// raw sends a non-JSON body (e.g. an image).
+func (c *apiClient) raw(method, path, contentType string, body []byte) error {
+	req, err := http.NewRequest(method, c.cfg.Server+"/api/v1"+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.cfg.Token)
+	req.Header.Set("Content-Type", contentType)
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach %s: %w", c.cfg.Server, err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode >= 400 {
+		raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		var e apiError
+		if json.Unmarshal(raw, &e) != nil || e.Title == "" {
+			return fmt.Errorf("HTTP %d", res.StatusCode)
+		}
+		return &e
+	}
+	return nil
+}

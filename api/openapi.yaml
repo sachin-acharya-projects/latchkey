@@ -49,6 +49,7 @@ components:
         status: { enum: [invited, active, disabled, locked] }
         attributes: { type: object }
         last_login_at: { type: [string, "null"], format: date-time }
+        avatar_url: { type: [string, "null"], description: "profile picture URL (cache-busted), null when there is none" }
         version: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -201,6 +202,11 @@ paths:
   /users/{id}/credentials/{cred}:
     parameters: [{ $ref: "#/components/parameters/id" }, { name: cred, in: path, required: true, schema: { type: string }, description: "credential id, or \"recovery\" for all recovery codes" }]
     delete: { summary: "Remove a sign-in method (e.g. a lost phone's passkey or TOTP)", x-cli: "users remove-credential", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /users/{id}/avatar:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: "Profile picture (256×256 JPEG); users may always read their own", x-cli: "users avatar", x-action: latchkey:users.read, responses: { "200": { description: image/jpeg }, "404": { $ref: "#/components/responses/Problem" } } }
+    put: { summary: "Set the profile picture: request body is a PNG, JPEG or WebP (max 5 MB); it is cropped, resized and re-encoded (metadata removed)", x-cli: "users avatar", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
+    delete: { summary: "Remove the profile picture", x-cli: "users avatar", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /users/{id}/groups:
     parameters: [{ $ref: "#/components/parameters/id" }]
     get: { summary: Effective groups (direct and parent), x-cli: "users get", x-action: latchkey:users.read, responses: { "200": { description: OK } } }
