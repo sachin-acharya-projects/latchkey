@@ -24,6 +24,7 @@ Everyday (talks to a server; run "latch login" first):
   latch policies  list | get | apply -f FILE [-dry-run] | delete
   latch keys      list | create | revoke
   latch sa        list | add | disable | enable | delete     (service accounts)
+  latch access    matrix [-users]                        who can use which app
   latch audit     [-n 30] [-action A] [-actor WHO]
   latch login -server URL           save server + API key (~/.config/latchkey/cli.json, 0600)
   latch whoami
@@ -53,7 +54,7 @@ func main() {
 		"apps": cmdApps, "app": cmdApps, "zones": cmdZones, "zone": cmdZones,
 		"grant": cmdGrant, "grants": cmdGrants, "policies": cmdPolicies, "policy": cmdPolicies,
 		"keys": cmdKeys, "key": cmdKeys, "sa": cmdServiceAccounts, "service-accounts": cmdServiceAccounts,
-		"audit": cmdAudit,
+		"audit": cmdAudit, "access": cmdAccess,
 	}
 	name := args[0]
 	if name == "help" || name == "-h" || name == "--help" {

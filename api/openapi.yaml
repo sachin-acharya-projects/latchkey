@@ -266,6 +266,8 @@ paths:
     delete: { summary: Delete a policy, x-cli: "policies delete", x-action: latchkey:policies.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /access/explain:
     post: { summary: "Explain a decision: {subject, action?, resource, ip?, context?}", x-cli: "explain", x-action: latchkey:grants.read, responses: { "200": { description: Decision with explanation and trace } } }
+  /access/matrix:
+    get: { summary: "Who can use what: apps × groups (direct grants) and users (grants + effective roles)", x-cli: "access matrix", x-action: latchkey:grants.read, responses: { "200": { description: Matrix } } }
   /access/simulate:
     post: { summary: Preview who gains or loses access from proposed grant/policy changes, x-cli: "policies apply", x-action: latchkey:grants.read, responses: { "200": { description: Simulation } } }
   /service-accounts:

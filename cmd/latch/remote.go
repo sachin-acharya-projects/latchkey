@@ -487,6 +487,7 @@ var cliSubcommands = map[string][]string{
 	"policies": {"list", "get", "apply", "delete"},
 	"keys":     {"list", "create", "revoke"},
 	"sa":       {"list", "add", "disable", "enable", "delete"},
+	"access":   {"matrix"},
 }
 
 func unknownSub(group, sub, _ string) error {
@@ -1293,4 +1294,77 @@ func readSecret(file, prompt string) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// cmdAccess shows the access matrix: latch access matrix [-users]
+func cmdAccess(args []string) error {
+	c, err := newClient()
+	if err != nil {
+		return err
+	}
+	sub, args := subcommand(args, "matrix")
+	if sub != "matrix" {
+		return unknownSub("access", sub, "")
+	}
+	fs := flag.NewFlagSet("access matrix", flag.ContinueOnError)
+	users := fs.Bool("users", false, "show each user's effective access instead of group grants")
+	usageFor(fs, "access matrix [-users]")
+	if _, err := parseFlags(fs, args, 0); err != nil {
+		return err
+	}
+	var m map[string]any
+	if err := c.do("GET", "/access/matrix", nil, nil, &m); err != nil {
+		return err
+	}
+	if jsonOutput {
+		return printJSON(m)
+	}
+	apps, _ := m["apps"].([]any)
+	key := "groups"
+	if *users {
+		key = "users"
+	}
+	rowsAny, _ := m[key].([]any)
+	cols := []col{f(strings.ToUpper(strings.TrimSuffix(key, "s")), "name")}
+	for _, a := range apps {
+		slug := str(a.(map[string]any)["slug"])
+		cols = append(cols, col{strings.ToUpper(slug), func(r map[string]any) string {
+			if *users {
+				acc, _ := r["access"].(map[string]any)
+				return str(acc[slug])
+			}
+			gs, _ := r["grants"].(map[string]any)
+			list, _ := gs[slug].([]any)
+			var parts []string
+			for _, g := range list {
+				gm := g.(map[string]any)
+				p := str(gm["roles"])
+				if gm["effect"] == "deny" {
+					p = "DENY"
+				}
+				if gm["conditions"] != nil || gm["expires_at"] != nil {
+					p += "*"
+				}
+				parts = append(parts, p)
+			}
+			if len(parts) == 0 {
+				return "·"
+			}
+			return strings.Join(parts, " ")
+		}})
+	}
+	rows := make([]map[string]any, 0, len(rowsAny))
+	for _, r := range rowsAny {
+		rows = append(rows, r.(map[string]any))
+	}
+	if err := printTable(rows, cols...); err != nil {
+		return err
+	}
+	if !*users {
+		_, _ = fmt.Fprintln(out, "* = has conditions or an expiry. Users with direct grants: latch access matrix -users")
+	}
+	if n, _ := m["custom_policies"].(float64); n > 0 {
+		_, _ = fmt.Fprintf(out, "%v custom polic(ies) may also affect access: latch policies list\n", n)
+	}
+	return nil
 }

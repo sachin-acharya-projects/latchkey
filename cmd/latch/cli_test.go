@@ -105,6 +105,13 @@ func TestCLIAgainstServer(t *testing.T) {
 		t.Fatalf("explain from internet:\n%s", got)
 	}
 
+	if got := run(cmdAccess, "matrix"); !strings.Contains(got, "JELLYFIN") || !strings.Contains(got, "viewer*") {
+		t.Fatalf("access matrix:\n%s", got)
+	}
+	if got := run(cmdAccess, "matrix", "-users"); !strings.Contains(got, "alice") {
+		t.Fatalf("access matrix -users:\n%s", got)
+	}
+
 	// Machine-readable output.
 	var users []map[string]any
 	if err := json.Unmarshal([]byte(run(cmdUsers, "list", "--json")), &users); err != nil || len(users) != 3 {

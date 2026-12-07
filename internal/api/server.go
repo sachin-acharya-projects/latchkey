@@ -7,6 +7,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,11 +16,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/sachin-acharya-projects/latchkey/internal/authz"
 	"github.com/sachin-acharya-projects/latchkey/internal/core"
+	lkcrypto "github.com/sachin-acharya-projects/latchkey/internal/crypto"
 	"github.com/sachin-acharya-projects/latchkey/internal/httpx"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 )
@@ -72,6 +75,8 @@ type reqMeta struct {
 	ip        netip.Addr
 	principal string // set after authentication
 	scopes    []string
+	session   *store.Session // set when authenticated by the browser session cookie
+	csrf      string
 }
 
 func meta(r *http.Request) *reqMeta { return r.Context().Value(keyMeta).(*reqMeta) }
@@ -111,8 +116,19 @@ func (s *Server) handle(pattern string, h func(w http.ResponseWriter, r *http.Re
 	})
 }
 
+// Cookie names shared with the sign-in pages.
+const (
+	sessionCookie = "lk_session"
+	csrfCookie    = "lk_csrf"
+)
+
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 	m := meta(r)
+	if r.Header.Get("Authorization") == "" && s.auth != nil {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			return s.authenticateSession(w, r, m, c.Value)
+		}
+	}
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || tok == "" {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="latchkey"`)
@@ -126,6 +142,39 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	m.principal, m.scopes = k.Owner, k.Scopes
+	return true
+}
+
+// authenticateSession accepts the browser session (the console). Changes
+// need the CSRF token (from GET /me) in X-CSRF-Token and a same-origin
+// request, so other sites cannot act with the user's cookie.
+func (s *Server) authenticateSession(w http.ResponseWriter, r *http.Request, m *reqMeta, token string) bool {
+	sess, err := s.auth.LookupSession(r.Context(), token)
+	if err != nil {
+		problem(w, http.StatusUnauthorized, "Signed out", "Your session ended. Sign in again.", nil)
+		return false
+	}
+	csrf := ""
+	if c, err := r.Cookie(csrfCookie); err == nil && len(c.Value) >= 20 {
+		csrf = c.Value
+	} else {
+		csrf = lkcrypto.Token("", 24)
+		http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: csrf, Path: "/", HttpOnly: true,
+			Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteStrictMode})
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		origin, err := url.Parse(r.Header.Get("Origin"))
+		host := r.Host
+		if fh := r.Header.Get("X-Forwarded-Host"); fh != "" && s.proxies.FromProxy(r) {
+			host = fh
+		}
+		if err != nil || origin.Host == "" || !strings.EqualFold(origin.Host, host) ||
+			subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(csrf)) != 1 {
+			problem(w, http.StatusForbidden, "Request blocked", "Missing or wrong CSRF token, or the request came from another site. Reload the console.", nil)
+			return false
+		}
+	}
+	m.principal, m.session, m.csrf = "user:"+sess.UserID, &sess, csrf
 	return true
 }
 
@@ -151,9 +200,17 @@ func (s *Server) allow(w http.ResponseWriter, r *http.Request, action, resource 
 			return false
 		}
 	}
-	d, err := s.dec.Decide(r.Context(), m.principal, action, resource, authz.Context{IP: m.ip, Protocol: "api"})
+	c := authz.Context{IP: m.ip, Protocol: "api"}
+	if m.session != nil { // console: rules about how the admin signed in apply
+		c.Authenticated, c.AMR, c.ACR, c.AuthTime = true, m.session.AMR, m.session.ACR, m.session.AuthTime
+	}
+	d, err := s.dec.Decide(r.Context(), m.principal, action, resource, c)
 	if err != nil {
 		s.fail(w, r, err)
+		return false
+	}
+	if !d.Allowed && d.StepUp() {
+		problem(w, http.StatusForbidden, "Confirm it's you", "This action needs a stronger or fresher sign-in. Sign in again (with your passkey or code) and retry.", nil)
 		return false
 	}
 	if !d.Allowed {

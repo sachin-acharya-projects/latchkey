@@ -22,7 +22,16 @@ func (s *Server) register() {
 	// --- me ---
 	s.handle("GET "+v1+"/me", func(w http.ResponseWriter, r *http.Request) {
 		m := meta(r)
-		writeJSON(w, 200, map[string]any{"principal": m.principal, "scopes": m.scopes, "ip": m.ip.String()})
+		out := map[string]any{"principal": m.principal, "scopes": m.scopes, "ip": m.ip.String()}
+		if id, ok := strings.CutPrefix(m.principal, "user:"); ok {
+			if u, err := s.svc.GetUser(r.Context(), id); err == nil {
+				out["username"], out["display_name"] = u.Username, u.DisplayName
+			}
+		}
+		if m.session != nil {
+			out["csrf"], out["auth_method"], out["acr"] = m.csrf, "session", m.session.ACR
+		}
+		writeJSON(w, 200, out)
 	})
 
 	// --- users ---
@@ -512,6 +521,13 @@ func (s *Server) register() {
 		}
 		writeJSON(w, 200, map[string]any{"allowed": d.Allowed, "reason": d.Reason, "explanation": d.Explain(),
 			"matched": d.Matched, "considered": d.Considered, "obligations": d.Obligations})
+	})
+	s.handle("GET "+v1+"/access/matrix", func(w http.ResponseWriter, r *http.Request) {
+		if !s.allow(w, r, act+"grants.read", res("access")) {
+			return
+		}
+		mx, err := s.svc.AccessMatrix(r.Context())
+		s.reply(w, r, 200, mx, err)
 	})
 	s.handle("POST "+v1+"/access/simulate", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
