@@ -51,7 +51,8 @@ type Server struct {
 	svc     *core.Service
 	auth    *core.Auth
 	dec     *core.Decider
-	box     *lkcrypto.Box // encrypts the flow cookie
+	box     *lkcrypto.Box  // encrypts the flow and passkey-ceremony cookies
+	pk      *core.Passkeys // nil = passkeys off
 	proxies *httpx.Proxies
 	log     *slog.Logger
 	pages   map[string]*template.Template
@@ -67,7 +68,7 @@ func New(cfg Config, svc *core.Service, auth *core.Auth, dec *core.Decider, flow
 	}
 	s := &Server{cfg: cfg, svc: svc, auth: auth, dec: dec, box: box, proxies: proxies, log: log, pages: map[string]*template.Template{},
 		mux: http.NewServeMux(), now: time.Now}
-	for _, p := range []string{"login", "mfa", "enroll", "codes", "account", "password", "message", "recovery"} {
+	for _, p := range []string{"login", "mfa", "enroll", "codes", "account", "password", "message", "recovery", "passkeys"} {
 		t, err := template.ParseFS(templateFS, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
@@ -93,8 +94,17 @@ func New(cfg Config, svc *core.Service, auth *core.Auth, dec *core.Decider, flow
 	s.mux.HandleFunc("GET /account/recovery", s.recoveryPage)
 	s.mux.HandleFunc("POST /account/recovery", s.recoverySubmit)
 	s.mux.HandleFunc("POST /account/signout-everywhere", s.signOutEverywhere)
+	s.mux.HandleFunc("POST /login/passkey/options", s.passkeyLoginOptions)
+	s.mux.HandleFunc("POST /login/passkey/verify", s.passkeyLoginVerify)
+	s.mux.HandleFunc("GET /account/passkeys", s.passkeysPage)
+	s.mux.HandleFunc("POST /account/passkeys/options", s.passkeyRegisterOptions)
+	s.mux.HandleFunc("POST /account/passkeys/verify", s.passkeyRegisterVerify)
+	s.mux.HandleFunc("POST /account/passkeys/remove", s.passkeyRemove)
 	return s, nil
 }
+
+// WithPasskeys turns on passkey sign-in and management.
+func (s *Server) WithPasskeys(p *core.Passkeys) *Server { s.pk = p; return s }
 
 // Handler returns the pages with security headers.
 func (s *Server) Handler() http.Handler {
@@ -106,7 +116,7 @@ func (s *Server) Handler() http.Handler {
 			// POST, which goes to an app on a sibling host.
 			formAction += " https://*." + s.cfg.CookieDomain + " https://" + s.cfg.CookieDomain
 		}
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action "+formAction+
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; form-action "+formAction+
 			"; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -130,12 +140,16 @@ type view struct {
 	User                                     core.User
 	HasMFA                                   bool
 	Sessions                                 int
+	Passkeys                                 bool // passkeys enabled on this server
+	PasskeyCount                             int
+	Creds                                    []core.CredentialInfo
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, status int, v view) {
 	if v.CSRF == "" {
 		v.CSRF = s.csrf(w, r)
 	}
+	v.Passkeys = s.pk != nil
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.pages[page].ExecuteTemplate(w, "layout", v); err != nil {
@@ -363,6 +377,13 @@ func (s *Server) afterFactors(w http.ResponseWriter, r *http.Request, f flow) {
 			s.fail(w, r, err)
 			return
 		}
+		if admin && s.pk != nil {
+			if n, _ := s.auth.PasskeyCount(ctx, f.UserID); n > 0 {
+				s.render(w, r, "login", http.StatusUnauthorized, view{Title: "Sign in", RD: f.RD,
+					Error: "Administrators need two-step verification: use \"Sign in with a passkey\" below."})
+				return
+			}
+		}
 		if admin {
 			f.Step = "enroll"
 			s.setFlow(w, f)
@@ -374,33 +395,38 @@ func (s *Server) afterFactors(w http.ResponseWriter, r *http.Request, f flow) {
 }
 
 func (s *Server) finish(w http.ResponseWriter, r *http.Request, f flow) {
+	loc, err := s.complete(w, r, f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, loc, http.StatusSeeOther)
+}
+
+// complete creates (or steps up) the session and returns where to go next.
+func (s *Server) complete(w http.ResponseWriter, r *http.Request, f flow) (string, error) {
 	ctx := r.Context()
 	actor := s.actor(r, "user:"+f.UserID)
+	s.clearFlow(w)
 	if f.StepUp {
 		sess, ok := s.session(r)
 		if !ok || sess.UserID != f.UserID {
-			s.clearFlow(w)
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
-			return
+			return "/login", nil
 		}
 		if _, err := s.auth.StepUp(ctx, sess, f.AMR); err != nil {
-			s.fail(w, r, err)
-			return
+			return "", err
 		}
 	} else {
 		_, token, err := s.auth.CreateSession(ctx, actor, core.NewSession{UserID: f.UserID, AMR: f.AMR, Remember: f.Remember})
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return "", err
 		}
 		s.setSession(w, token, f.Remember)
 	}
-	s.clearFlow(w)
-	rd := f.RD
-	if rd == "" {
-		rd = "/account"
+	if f.RD == "" {
+		return "/account", nil
 	}
-	http.Redirect(w, r, rd, http.StatusSeeOther)
+	return f.RD, nil
 }
 
 func (s *Server) mfaPage(w http.ResponseWriter, r *http.Request) {
@@ -545,7 +571,9 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, u core.Us
 		return
 	}
 	sessions, _ := s.auth.Sessions(r.Context(), u.ID)
-	s.render(w, r, "account", 200, view{Title: "Your account", User: u, HasMFA: hasMFA, Sessions: len(sessions), Notice: notice})
+	pkCount, _ := s.auth.PasskeyCount(r.Context(), u.ID)
+	s.render(w, r, "account", 200, view{Title: "Your account", User: u, HasMFA: hasMFA || pkCount > 0, Sessions: len(sessions),
+		PasskeyCount: pkCount, Notice: notice})
 }
 
 func (s *Server) accountMFAPage(w http.ResponseWriter, r *http.Request) {

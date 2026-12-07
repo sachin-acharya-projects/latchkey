@@ -11,4 +11,5 @@
 {{if not .StepUp}}<label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in for 30 days</label>{{end}}
 <button type="submit">Continue</button>
 </form>
+{{if .Passkeys}}<button type="button" class="secondary" data-passkey="signin" data-rd="{{.RD}}"{{if .StepUp}} data-stepup="1"{{end}} hidden>Sign in with a passkey</button>{{end}}
 {{end}}

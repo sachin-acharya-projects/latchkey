@@ -390,6 +390,31 @@ func cmdUsers(args []string) error {
 			}
 			return done("Password set for %s (their other sessions were signed out)", pos[0])
 		})
+	case "credentials", "creds":
+		return withUser(c, args, func(id string) error {
+			var p page
+			if err := c.do("GET", "/users/"+id+"/credentials", nil, nil, &p); err != nil {
+				return err
+			}
+			return printTable(p.Data, f("TYPE", "type"), f("LABEL", "label"), f("LAST USED", "last_used_at"), f("ADDED", "created_at"), f("ID", "id"))
+		})
+	case "remove-credential":
+		fs := flag.NewFlagSet("users remove-credential", flag.ContinueOnError)
+		yes := fs.Bool("yes", false, "do not ask for confirmation")
+		usageFor(fs, "users remove-credential USER CRED_ID|recovery [-yes]")
+		pos, err := parseFlags(fs, args, 2)
+		if err != nil {
+			return err
+		}
+		return withUser(c, pos, func(id string) error {
+			if !confirm(fmt.Sprintf("Remove sign-in method %s from %s?", pos[1], pos[0]), *yes) {
+				return errors.New("cancelled")
+			}
+			if err := c.do("DELETE", "/users/"+id+"/credentials/"+pos[1], nil, nil, nil); err != nil {
+				return err
+			}
+			return done("Removed %s from %s", pos[1], pos[0])
+		})
 	case "disable", "lock", "enable":
 		fs := flag.NewFlagSet("users "+sub, flag.ContinueOnError)
 		reason := fs.String("reason", "", "why (recorded in the audit log)")
@@ -454,7 +479,7 @@ func subcommand(args []string, def string) (string, []string) {
 // cliSubcommands lists every subcommand per command group. It drives the
 // "unknown command" help and the API/CLI parity test (openapi x-cli).
 var cliSubcommands = map[string][]string{
-	"users":    {"list", "get", "add", "set", "set-password", "disable", "lock", "enable", "delete"},
+	"users":    {"list", "get", "add", "set", "set-password", "credentials", "remove-credential", "disable", "lock", "enable", "delete"},
 	"groups":   {"list", "add", "set", "delete", "add-member", "remove-member"},
 	"apps":     {"list", "get", "add", "hosts", "role", "rules", "delete"},
 	"zones":    {"list", "add", "set"},

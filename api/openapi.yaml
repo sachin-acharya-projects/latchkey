@@ -195,6 +195,12 @@ paths:
   /users/{id}/password:
     parameters: [{ $ref: "#/components/parameters/id" }]
     put: { summary: "Set a user's password {password}; ends their sessions unless you set your own", x-cli: "users set-password", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /users/{id}/credentials:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { summary: "A user's sign-in methods (password, TOTP, passkeys; recovery codes as one entry), without secrets", x-cli: "users credentials", x-action: latchkey:users.read, responses: { "200": { description: OK } } }
+  /users/{id}/credentials/{cred}:
+    parameters: [{ $ref: "#/components/parameters/id" }, { name: cred, in: path, required: true, schema: { type: string }, description: "credential id, or \"recovery\" for all recovery codes" }]
+    delete: { summary: "Remove a sign-in method (e.g. a lost phone's passkey or TOTP)", x-cli: "users remove-credential", x-action: latchkey:users.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
   /users/{id}/groups:
     parameters: [{ $ref: "#/components/parameters/id" }]
     get: { summary: Effective groups (direct and parent), x-cli: "users get", x-action: latchkey:users.read, responses: { "200": { description: OK } } }

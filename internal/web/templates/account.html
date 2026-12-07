@@ -4,10 +4,12 @@
 <dl>
 <dt>Email</dt><dd>{{if .User.Email}}{{.User.Email}}{{else}}—{{end}}</dd>
 <dt>Two-step</dt><dd>{{if .HasMFA}}On{{else}}Off{{end}}</dd>
+<dt>Passkeys</dt><dd>{{.PasskeyCount}}</dd>
 <dt>Sessions</dt><dd>{{.Sessions}} active</dd>
 </dl>
 <nav class="links">
 {{if not .HasMFA}}<a href="/account/mfa">Set up two-step verification</a>{{end}}
+{{if .Passkeys}}<a href="/account/passkeys">Passkeys</a>{{end}}
 <a href="/account/password">Change password</a>
 {{if .HasMFA}}<a href="/account/recovery">New recovery codes</a>{{end}}
 </nav>

@@ -27,6 +27,7 @@ var ctx = context.Background()
 
 type rig struct {
 	t    *testing.T
+	base string // http://localhost:PORT (passkeys need a domain, not an IP)
 	srv  *httptest.Server
 	svc  *core.Service
 	auth *core.Auth
@@ -58,14 +59,19 @@ func newRig(t *testing.T) *rig {
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Start()
 	t.Cleanup(srv.Close)
-	ext, _ := url.Parse(srv.URL)
+	ext, _ := url.Parse(strings.Replace(srv.URL, "127.0.0.1", "localhost", 1))
 	pages, err := web.New(web.Config{ExternalURL: ext}, svc, auth, dec, bytes.Repeat([]byte{4}, 32), proxies, log)
 	if err != nil {
 		t.Fatal(err)
 	}
+	pk, err := core.NewPasskeys(st, svc, auth, ext, "Latchkey")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages.WithPasskeys(pk)
 	mux.Handle("GET /fwd/verify", New(svc, auth, dec, proxies, ext, log))
 	mux.Handle("/", pages.Handler())
-	return &rig{t: t, srv: srv, svc: svc, auth: auth}
+	return &rig{t: t, base: ext.String(), srv: srv, svc: svc, auth: auth}
 }
 
 // browser is a cookie-keeping client that does not follow redirects.
@@ -76,7 +82,7 @@ func (r *rig) browser() *http.Client {
 
 func (r *rig) get(c *http.Client, path string, hdr ...string) (*http.Response, string) {
 	r.t.Helper()
-	req, _ := http.NewRequest("GET", r.srv.URL+path, nil)
+	req, _ := http.NewRequest("GET", r.base+path, nil)
 	for i := 0; i+1 < len(hdr); i += 2 {
 		req.Header.Set(hdr[i], hdr[i+1])
 	}
@@ -99,7 +105,7 @@ func (r *rig) post(c *http.Client, path string, form url.Values) (*http.Response
 			form.Set("csrf", m[1])
 		}
 	}
-	res, err := c.PostForm(r.srv.URL+path, form)
+	res, err := c.PostForm(r.base+path, form)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -112,7 +118,7 @@ func (r *rig) post(c *http.Client, path string, form url.Values) (*http.Response
 // the browser's cookies along like forward_auth does.
 func (r *rig) verify(c *http.Client, host, uri string, html bool) *http.Response {
 	r.t.Helper()
-	req, _ := http.NewRequest("GET", r.srv.URL+"/fwd/verify", nil)
+	req, _ := http.NewRequest("GET", r.base+"/fwd/verify", nil)
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Host", host)
 	req.Header.Set("X-Forwarded-Uri", uri)
@@ -120,7 +126,7 @@ func (r *rig) verify(c *http.Client, host, uri string, html bool) *http.Response
 	if html {
 		req.Header.Set("Accept", "text/html,application/xhtml+xml")
 	}
-	u, _ := url.Parse(r.srv.URL)
+	u, _ := url.Parse(r.base)
 	for _, ck := range c.Jar.Cookies(u) {
 		req.AddCookie(ck)
 	}

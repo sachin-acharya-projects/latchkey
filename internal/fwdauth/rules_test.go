@@ -17,7 +17,7 @@ import (
 // ask plays Caddy for a non-browser request with extra headers.
 func (r *rig) ask(host, method, uri, ip string, hdr ...string) *http.Response {
 	r.t.Helper()
-	req, _ := http.NewRequest("GET", r.srv.URL+"/fwd/verify", nil)
+	req, _ := http.NewRequest("GET", r.base+"/fwd/verify", nil)
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Host", host)
 	req.Header.Set("X-Forwarded-Uri", uri)

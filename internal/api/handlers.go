@@ -115,12 +115,30 @@ func (s *Server) register() {
 		if !s.allow(w, r, act+"users.write", res("users", id)) || !s.body(w, r, &in) {
 			return
 		}
-		if s.auth == nil {
-			problem(w, http.StatusNotImplemented, "Not available", "Password management is not enabled on this server.", nil)
+		if !s.needAuth(w) {
 			return
 		}
 		// An admin-set password ends the user's sessions; setting your own keeps them.
 		s.noContent(w, r, s.auth.SetPassword(r.Context(), s.actor(r), id, in.Password, "user:"+id != meta(r).principal))
+	})
+	s.handle("GET "+v1+"/users/{id}/credentials", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !s.allow(w, r, act+"users.read", res("users", id)) || !s.needAuth(w) {
+			return
+		}
+		cs, err := s.auth.Credentials(r.Context(), id)
+		s.reply(w, r, 200, list[core.CredentialInfo]{Data: cs}, err)
+	})
+	s.handle("DELETE "+v1+"/users/{id}/credentials/{cred}", func(w http.ResponseWriter, r *http.Request) {
+		id, cred := r.PathValue("id"), r.PathValue("cred")
+		if !s.allow(w, r, act+"users.write", res("users", id)) || !s.needAuth(w) {
+			return
+		}
+		if cred == "recovery" {
+			s.noContent(w, r, s.auth.RemoveRecoveryCodes(r.Context(), s.actor(r), id))
+			return
+		}
+		s.noContent(w, r, s.auth.RemoveCredential(r.Context(), s.actor(r), id, cred))
 	})
 	s.handle("GET "+v1+"/users/{id}/groups", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -672,4 +690,12 @@ func ptrOr(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func (s *Server) needAuth(w http.ResponseWriter) bool {
+	if s.auth == nil {
+		problem(w, http.StatusNotImplemented, "Not available", "Sign-in management is not enabled on this server.", nil)
+		return false
+	}
+	return true
 }

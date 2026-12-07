@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Passkeys</h1>
+<p class="sub">Sign in with your fingerprint, face or device PIN instead of a password. A passkey also counts as two-step verification.</p>
+{{range .Creds}}
+<form method="post" action="/account/passkeys/remove" class="row">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<dl><dt>{{.Label}}</dt><dd>{{if .LastUsedAt}}last used {{.LastUsedAt.Format "2 Jan 2006"}}{{else}}not used yet{{end}}</dd></dl>
+<button type="submit" class="secondary">Remove</button>
+</form>
+{{else}}<p class="sub">You have no passkeys yet.</p>{{end}}
+<label for="pk-label">Name for the new passkey (optional)</label>
+<input id="pk-label" type="text" placeholder="e.g. Phone, Laptop, YubiKey">
+<button type="button" data-passkey="register" hidden>Add a passkey</button>
+<noscript><p class="msg bad">Adding a passkey needs JavaScript.</p></noscript>
+<a class="btn secondary" href="/account">Back</a>
+{{end}}

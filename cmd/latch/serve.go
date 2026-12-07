@@ -131,6 +131,11 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	passkeys, err := core.NewPasskeys(st, svc, auth, extURL, "Latchkey")
+	if err != nil {
+		return fmt.Errorf("%w\nhint: passkeys need LATCH_SERVER_EXTERNAL_URL to use a domain name (e.g. https://auth.example.com), not an IP address", err)
+	}
+	pages.WithPasskeys(passkeys)
 	fwd := fwdauth.New(svc, auth, dec, proxies, extURL, log)
 
 	mux := http.NewServeMux()
