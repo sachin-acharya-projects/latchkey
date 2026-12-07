@@ -29,6 +29,8 @@
 | 2026-12-05 | Caddy 2.11 + Latchkey + whoami | Sign-in, redirect back, cookie across subdomains, 403 without a grant, forged `Remote-*` headers never reach the app |
 | 2026-12-07 | Caddy 2.11 + **Gitea 1.24.7** + Latchkey, using `examples/route-rules/gitea.yaml` | Gitea API with a real token works (unknown token 401, unmapped Gitea user 403, web UI goes to sign-in); real `git clone` and `git push` over HTTPS work; disabling the user in Latchkey blocks the token and git at once. **Found a bug the fake Gitea had hidden:** git only sends credentials after a `Basic` challenge, so the gate now challenges with `Basic`. |
 
+| 2026-12-07 | Caddy 2.11 + **Grafana 13.3.2** + Latchkey (OIDC, Generic OAuth with PKCE) | Full sign-in through Latchkey's page and back into Grafana; `preferred_username`, email and the `groups` claim mapped to Grafana Admin; a user without a grant was refused. Client registered with `latch apps oidc`. |
+
 **Still to check in a real browser:** `passkey.js` (passkey registration and sign-in) with Chrome's DevTools WebAuthn virtual authenticator and a real phone.
 
 ## Release acceptance (from ADR-0016)

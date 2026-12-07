@@ -229,6 +229,14 @@ paths:
     parameters: [{ $ref: "#/components/parameters/slug" }]
     get: { summary: "Forward-auth route rules and native-auth settings (ADR-0015)", x-cli: "apps rules", x-action: latchkey:apps.read, responses: { "200": { description: "{rules: [...], native_auth?}" } } }
     put: { summary: "Replace route rules: modes session | public | latchkey_token | app_native (passthrough | upstream_introspect)", x-cli: "apps rules", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /apps/{slug}/oidc:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    get: { summary: "The app's OIDC client: client_id, redirect URIs, issuer and endpoints to paste into the app", x-cli: "apps oidc", x-action: latchkey:apps.read, responses: { "200": { description: OK }, "404": { $ref: "#/components/responses/Problem" } } }
+    put: { summary: "Create or update the OIDC client {redirect_uris, post_logout_redirect_uris, public}; a new confidential client's client_secret is returned once", x-cli: "apps oidc", x-action: latchkey:apps.write, responses: { "200": { description: OK }, "422": { $ref: "#/components/responses/Problem" } } }
+    delete: { summary: "Remove the OIDC client and revoke its tokens", x-cli: "apps oidc", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }
+  /apps/{slug}/oidc/secret:
+    parameters: [{ $ref: "#/components/parameters/slug" }]
+    post: { summary: "Rotate the client secret (returned once; the old one stops working)", x-cli: "apps oidc", x-action: latchkey:apps.write, responses: { "200": { description: "{client_secret}" } } }
   /apps/{slug}/roles/{role}:
     parameters: [{ $ref: "#/components/parameters/slug" }, { $ref: "#/components/parameters/role" }]
     put: { summary: Create or replace a role, x-cli: "apps role", x-action: latchkey:apps.write, responses: { "204": { $ref: "#/components/responses/NoContent" } } }

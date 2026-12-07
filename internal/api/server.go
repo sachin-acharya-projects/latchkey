@@ -29,6 +29,7 @@ type Server struct {
 	svc     *core.Service
 	dec     *core.Decider
 	auth    *core.Auth // optional; enables password endpoints
+	issuer  string     // OIDC issuer, shown with client settings
 	log     *slog.Logger
 	proxies *httpx.Proxies
 	mux     *http.ServeMux
@@ -49,6 +50,9 @@ func New(svc *core.Service, dec *core.Decider, log *slog.Logger, trustedProxies 
 
 // WithAuth enables endpoints that need the authentication service.
 func (s *Server) WithAuth(a *core.Auth) *Server { s.auth = a; return s }
+
+// WithIssuer sets the OIDC issuer shown with app client settings.
+func (s *Server) WithIssuer(iss string) *Server { s.issuer = iss; return s }
 
 // Handler returns the API with its middleware.
 func (s *Server) Handler() http.Handler { return s.recoverer(s.requestMeta(s.mux)) }

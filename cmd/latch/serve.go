@@ -23,6 +23,7 @@ import (
 	"github.com/sachin-acharya-projects/latchkey/internal/events"
 	"github.com/sachin-acharya-projects/latchkey/internal/fwdauth"
 	"github.com/sachin-acharya-projects/latchkey/internal/httpx"
+	"github.com/sachin-acharya-projects/latchkey/internal/oidcop"
 	"github.com/sachin-acharya-projects/latchkey/internal/store"
 	"github.com/sachin-acharya-projects/latchkey/internal/version"
 	"github.com/sachin-acharya-projects/latchkey/internal/web"
@@ -103,6 +104,10 @@ func cmdServe(args []string) error {
 		return fmt.Errorf("signing keys: %w", err)
 	}
 	go keys.Run(ctx, func(err error) { log.Error("signing key rotation failed", "err", err) })
+	oidcKey, err := lkcrypto.Derive(master, lkcrypto.PurposeOIDC)
+	if err != nil {
+		return err
+	}
 	go disp.Run(ctx)
 	go watchExternalChanges(ctx, st, dec, log)
 
@@ -136,11 +141,18 @@ func cmdServe(args []string) error {
 		return fmt.Errorf("%w\nhint: passkeys need LATCH_SERVER_EXTERNAL_URL to use a domain name (e.g. https://auth.example.com), not an IP address", err)
 	}
 	pages.WithPasskeys(passkeys)
+	provider, err := oidcop.New(extURL, st, svc, auth, dec, keys, proxies, [32]byte(oidcKey), log)
+	if err != nil {
+		return fmt.Errorf("oidc: %w", err)
+	}
+	apiSrv.WithIssuer(provider.Issuer())
+	go provider.Run(ctx)
 	fwd := fwdauth.New(svc, auth, dec, proxies, extURL, log)
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", apiSrv.Handler())
 	mux.Handle("GET /fwd/verify", fwd)
+	provider.Register(mux)
 	mux.Handle("/", pages.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {

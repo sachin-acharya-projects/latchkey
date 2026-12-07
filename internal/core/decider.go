@@ -170,5 +170,8 @@ func (d *Decider) IsAdmin(ctx context.Context, userID string) (bool, error) {
 	// as an admin counts as one.
 	roles, err := d.RolesFor(ctx, "user:"+userID, AdminApp, authz.Context{Authenticated: true, AMR: []string{"pwd", "otp", "mfa", "swk"},
 		ACR: "gold", AuthTime: now, Now: now, Zones: append(d.zones.Load().Slugs(), ZoneInternet)})
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil // admin app not created yet: nobody is an admin
+	}
 	return len(roles) > 0, err
 }

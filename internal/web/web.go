@@ -110,14 +110,10 @@ func (s *Server) WithPasskeys(p *core.Passkeys) *Server { s.pk = p; return s }
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		formAction := "'self'"
-		if s.cfg.CookieDomain != "" {
-			// Chrome applies form-action to the redirect after a sign-in
-			// POST, which goes to an app on a sibling host.
-			formAction += " https://*." + s.cfg.CookieDomain + " https://" + s.cfg.CookieDomain
-		}
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; form-action "+formAction+
-			"; frame-ancestors 'none'; base-uri 'none'")
+		// No form-action: the redirect after a sign-in form may go to any
+		// registered app (OIDC clients can live on other domains), and
+		// Chrome applies form-action to that redirect chain.
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")

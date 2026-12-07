@@ -153,3 +153,6 @@ func (k *Keys) Run(ctx context.Context, onErr func(error)) {
 		}
 	}
 }
+
+// All returns every key of the ring (next, active, retired).
+func (k *Keys) All() []*lkcrypto.SigningKey { return *k.ring.Load() }

@@ -20,3 +20,6 @@
 | OpenAPI | `oapi-codegen` (strict server) |
 
 **Consequences.** We own correctness of the domain logic only, and protocol conformance comes from the libraries plus our conformance tests. Each library sits behind an internal adapter interface, so it can be swapped later.
+
+## Amendment (2026-12-07)
+OIDC is implemented on `zitadel/oidc/v3` (`internal/oidcop`). Latchkey supplies storage, sign-in (the `/oauth2/login` bridge to its own pages and access decisions), claims and keys; the library handles request validation, PKCE, token endpoint rules and error responses. Fosite was not needed.

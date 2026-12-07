@@ -331,6 +331,38 @@ func (s *Server) register() {
 		}
 		s.noContent(w, r, s.svc.SetRouteSettings(r.Context(), s.actor(r), slug, in))
 	})
+	s.handle("GET "+v1+"/apps/{slug}/oidc", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !s.allow(w, r, act+"apps.read", res("apps", slug)) {
+			return
+		}
+		c, err := s.svc.GetOIDCClient(r.Context(), slug)
+		s.reply(w, r, 200, s.oidcOut(c, ""), err)
+	})
+	s.handle("PUT "+v1+"/apps/{slug}/oidc", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		var in core.OIDCClientInput
+		if !s.allow(w, r, act+"apps.write", res("apps", slug)) || !s.body(w, r, &in) {
+			return
+		}
+		c, secret, err := s.svc.SetOIDCClient(r.Context(), s.actor(r), slug, in)
+		s.reply(w, r, 200, s.oidcOut(c, secret), err)
+	})
+	s.handle("POST "+v1+"/apps/{slug}/oidc/secret", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !s.allow(w, r, act+"apps.write", res("apps", slug)) {
+			return
+		}
+		secret, err := s.svc.RotateOIDCSecret(r.Context(), s.actor(r), slug)
+		s.reply(w, r, 200, map[string]string{"client_secret": secret}, err)
+	})
+	s.handle("DELETE "+v1+"/apps/{slug}/oidc", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !s.allow(w, r, act+"apps.write", res("apps", slug)) {
+			return
+		}
+		s.noContent(w, r, s.svc.DeleteOIDCClient(r.Context(), s.actor(r), slug))
+	})
 	s.handle("DELETE "+v1+"/apps/{slug}", func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("slug")
 		if !s.allow(w, r, act+"apps.write", res("apps", slug)) {
@@ -698,4 +730,18 @@ func (s *Server) needAuth(w http.ResponseWriter) bool {
 		return false
 	}
 	return true
+}
+
+// oidcOut shows a client with everything an app's settings page needs.
+func (s *Server) oidcOut(c core.OIDCClient, secret string) map[string]any {
+	out := map[string]any{"client_id": c.ClientID, "public": c.Public, "redirect_uris": c.RedirectURIs,
+		"post_logout_redirect_uris": c.LogoutURIs, "issuer": s.issuer,
+		"discovery_url":          s.issuer + "/.well-known/openid-configuration",
+		"authorization_endpoint": s.issuer + "/oauth2/authorize", "token_endpoint": s.issuer + "/oauth2/token",
+		"userinfo_endpoint": s.issuer + "/oauth2/userinfo", "end_session_endpoint": s.issuer + "/oauth2/end_session",
+		"scopes": "openid profile email groups (+ offline_access for refresh tokens)"}
+	if secret != "" {
+		out["client_secret"] = secret
+	}
+	return out
 }

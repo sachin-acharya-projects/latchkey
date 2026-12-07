@@ -90,7 +90,7 @@ func (a *Authenticator) Register(optionsJSON []byte) ([]byte, error) {
 	auth := append([]byte{}, rpHash[:]...)
 	auth = append(auth, a.flags(true))
 	auth = binary.BigEndian.AppendUint32(auth, 0)
-	auth = append(auth, make([]byte, 16)...) // AAGUID
+	auth = append(auth, make([]byte, 16)...)                      // AAGUID
 	auth = binary.BigEndian.AppendUint16(auth, uint16(len(k.ID))) //nolint:gosec // 32-byte id
 	auth = append(auth, k.ID...)
 	auth = append(auth, cose...)

@@ -21,6 +21,7 @@ const (
 	PurposeCookies  = "cookies"         // signed/encrypted cookies
 	PurposeFlow     = "login-flow"      // login state machine cookie
 	PurposePairwise = "pairwise-subject"
+	PurposeOIDC     = "oidc-tokens" // encrypts opaque OIDC access tokens
 )
 
 // Derive returns a 32-byte sub-key for purpose using HKDF-SHA256.

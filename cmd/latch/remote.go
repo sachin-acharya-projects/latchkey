@@ -481,7 +481,7 @@ func subcommand(args []string, def string) (string, []string) {
 var cliSubcommands = map[string][]string{
 	"users":    {"list", "get", "add", "set", "set-password", "credentials", "remove-credential", "disable", "lock", "enable", "delete"},
 	"groups":   {"list", "add", "set", "delete", "add-member", "remove-member"},
-	"apps":     {"list", "get", "add", "hosts", "role", "rules", "delete"},
+	"apps":     {"list", "get", "add", "hosts", "role", "rules", "oidc", "delete"},
 	"zones":    {"list", "add", "set"},
 	"grants":   {"list", "delete"},
 	"policies": {"list", "get", "apply", "delete"},
@@ -748,6 +748,56 @@ func cmdApps(args []string) error {
 		_, _ = fmt.Fprintln(out, "Anything else: browser sign-in (session).")
 		if n, ok := rs["native_auth"].(map[string]any); ok {
 			_, _ = fmt.Fprintf(out, "App credentials are checked at %s (username field %q).\n", str(n["introspect_url"]), str(n["user_field"]))
+		}
+		return nil
+	case "oidc":
+		fs := flag.NewFlagSet("apps oidc", flag.ContinueOnError)
+		var redirects, logouts multi
+		fs.Var(&redirects, "redirect", "redirect URL the app receives sign-ins at (repeatable); sets up OIDC")
+		fs.Var(&logouts, "logout", "URL to return to after sign-out (repeatable)")
+		public := fs.Bool("public", false, "public client (SPA, mobile or CLI app): no secret, PKCE required")
+		rotate := fs.Bool("rotate-secret", false, "issue a new client secret")
+		remove := fs.Bool("delete", false, "remove the OIDC client and revoke its tokens")
+		usageFor(fs, "apps oidc SLUG [-redirect URL]... [-logout URL] [-public] | -rotate-secret | -delete   (no flag: show)")
+		pos, err := parseFlags(fs, args, 1)
+		if err != nil {
+			return err
+		}
+		path := "/apps/" + pos[0] + "/oidc"
+		var o map[string]any
+		switch {
+		case *remove:
+			if err := c.do("DELETE", path, nil, nil, nil); err != nil {
+				return err
+			}
+			return done("Removed the OIDC client of %s", pos[0])
+		case *rotate:
+			if err := c.do("POST", path+"/secret", nil, nil, &o); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return printJSON(o)
+			}
+			_, err := fmt.Fprintf(out, "New client secret for %s (shown once; update the app now):\n\n  %s\n", pos[0], o["client_secret"])
+			return err
+		case len(redirects) > 0:
+			if err := c.do("PUT", path, nil, map[string]any{"redirect_uris": redirects, "post_logout_redirect_uris": logouts, "public": *public}, &o); err != nil {
+				return err
+			}
+		default:
+			if err := c.do("GET", path, nil, nil, &o); err != nil {
+				return err
+			}
+		}
+		if jsonOutput {
+			return printJSON(o)
+		}
+		if err := printObject(o, "client_id", "client_secret", "public", "redirect_uris", "issuer", "discovery_url",
+			"authorization_endpoint", "token_endpoint", "userinfo_endpoint", "scopes"); err != nil {
+			return err
+		}
+		if o["client_secret"] != nil {
+			_, _ = fmt.Fprintln(out, "\nThe client secret is shown once. Store it in the app's settings now.")
 		}
 		return nil
 	case "role":
